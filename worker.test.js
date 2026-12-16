@@ -52,7 +52,7 @@ else require('fs').writeFileSync(process.argv[process.argv.indexOf('-o')+1], 'co
   const [a,b] = InMemoryTransport.createLinkedPair()
   const caller = new Client({name:'caller',version:'1'})
   t.after(() => caller.close())
-  await Promise.all([caller.connect(a),relay().connect(b)])
+  await Promise.all([caller.connect(a),relay(app.locals.room).connect(b)])
   await Promise.all(['claude','codex'].map(async name => {
     const res = await caller.callTool({name:'ask_'+name,arguments:{question:'Test?',seconds:8}})
     assert.equal(JSON.parse(res.content[0].text).advice,name+' advice')

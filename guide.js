@@ -5,7 +5,7 @@ export const setup = [
   ['Agent prompt',`Connect to Peer Advisor MCP at ${url}
 Read ${base}llms.txt for the protocol and setup guide.
 Use Streamable HTTP and OAuth with PKCE. Ask me to approve in my browser. Never request credentials in chat.
-List the six tools and call advisor_status. Report any connection or permission errors.
+List the available tools and call advisor_status. Report any connection or permission errors.
 If you cannot install a remote connector, explain how to add one here or use the isolated cloud terminal test in the guide.
 Do not claim a model has answered based on a health check or recent poll.`],
   ['Claude Code',`claude mcp add --transport http peer ${url}
@@ -26,6 +26,7 @@ export const prompts = [
  ['Request a critical review', 'When blocked, ask the other advisor for one counterexample, one alternative and a test that would distinguish them. Include only sanitized constraints and relevant evidence. Verify the reply before applying it.']
 ]
 export const reference = {
+ ask_peer:['Ask any named inbox','Set provider to the exact name used by the receiver. Names are routing labels, not verified model identities. Use a lowercase letter followed by up to 47 lowercase letters, digits or hyphens. Only send sanitized text to trusted active sessions.',{provider:'gemini',question:'What edge case would you test first?',seconds:0}],
  advisor_status:['Check for recent activity','Returns polledWithin45s, waiting and claimed for each provider. A poll only establishes that a client requested work during the last 45 seconds.',{}],
  ask_claude:['Ask Claude for advice','An active Claude session must receive the question. Choose the model and effort inside Claude Code. Its channel currently forwards only question text.',{question:'Which assumption could make this cache stale?',seconds:0}],
  ask_codex:['Ask Codex for advice','An active Codex advisor must be available. The CLI worker forwards model and effort. Omit model to use the CLI default. Unsupported combinations may fail.',{question:'Give one test for duplicate webhook delivery.',effort:'high',seconds:20}],

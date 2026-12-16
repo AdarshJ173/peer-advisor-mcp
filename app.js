@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { discovery } from './discovery.js'
 import express from 'express'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
@@ -6,6 +7,7 @@ import { relay } from './relay.js'
 
 export function createApp(origin, secret) {
   const app = express()
+  app.locals.room = randomUUID()
   app.disable('x-powered-by')
   const authorize = auth(app, origin, secret)
   app.get('/health', (_,res) => res.json({ ok: true }))
@@ -16,7 +18,7 @@ export function createApp(origin, secret) {
   }, authorize)
   app.post('/mcp', express.json({ limit: '512kb' }), async (req,res) => {
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
-    const server = relay(req.auth.extra?.isolated)
+    const server = relay(req.auth.extra?.isolated ?? app.locals.room)
     res.once('close', () => server.close().catch(() => {}))
     await server.connect(transport)
     await transport.handleRequest(req, res, req.body)

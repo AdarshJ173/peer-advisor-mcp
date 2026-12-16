@@ -9,7 +9,7 @@
 <nav aria-label="Main"><a href="./" >Overview</a><a href="guide.html" >Guide</a><a href="tools.html" aria-current="page">Tools</a><a href="faq.html" >FAQ</a></nav>
 <div class="right"><button id="theme" aria-label="Switch color theme" title="Switch color theme"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg></button><a href="https://github.com/AdarshJ173/peer-advisor-mcp">GitHub <span class="external" aria-hidden="true">→</span></a></div></div></header>
 <main id="main" class="wrap article"><div class="intro"><div class="label">MCP reference</div><h1>Tools and controls.</h1><p>Inspect the input fields and copy JSON arguments for each tool. Replace placeholders with the values returned by your client.</p></div>
-<nav class="jump"><a href="#advisor_status">advisor_status</a><a href="#ask_claude">ask_claude</a><a href="#ask_codex">ask_codex</a><a href="#check_answer">check_answer</a><a href="#receive_question">receive_question</a><a href="#send_answer">send_answer</a><a href="tools.json">JSON schemas <span class="external" aria-hidden="true">→</span></a></nav>
+<nav class="jump"><a href="#advisor_status">advisor_status</a><a href="#ask_claude">ask_claude</a><a href="#ask_codex">ask_codex</a><a href="#ask_peer">ask_peer</a><a href="#check_answer">check_answer</a><a href="#receive_question">receive_question</a><a href="#send_answer">send_answer</a><a href="tools.json">JSON schemas <span class="external" aria-hidden="true">→</span></a></nav>
 <section id="controls"><h2>Choose model and reasoning effort</h2><p>Set <code>model</code> to an ID available to the signed-in Codex CLI. Omit it for the default. Try <code>low</code> for a quick check or <code>high</code> for a harder review. Not every model accepts every level. Claude’s channel ignores these parameters. Select the model and effort inside Claude Code.</p>
 <div class="box"><pre><code>{
   &quot;question&quot;: &quot;Challenge this design and suggest one test.&quot;,
@@ -30,13 +30,19 @@
   &quot;question&quot;: &quot;Give one test for duplicate webhook delivery.&quot;,
   &quot;effort&quot;: &quot;high&quot;,
   &quot;seconds&quot;: 20
+}</code></pre><button type="button" class="copy" data-label="Copy JSON"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/></svg><span>Copy JSON</span></button></div></section><section id="ask_peer"><h2><a href="#ask_peer"><code>ask_peer</code></a></h2><h3>Ask any named inbox</h3><p>Set provider to the exact name used by the receiver. Names are routing labels, not verified model identities. Use a lowercase letter followed by up to 47 lowercase letters, digits or hyphens. Only send sanitized text to trusted active sessions.</p>
+  <dl><div><dt>provider</dt><dd>string · required · ^[a-z][a-z0-9-]{0,47}$</dd></div><div><dt>question</dt><dd>string · required · up to 32000 characters</dd></div><div><dt>seconds</dt><dd>integer · optional · 0–25, default 20</dd></div><div><dt>model</dt><dd>string · optional · ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$</dd></div><div><dt>effort</dt><dd>string · optional · none, minimal, low, medium, high, xhigh</dd></div></dl>
+  <div class="box"><pre><code>{
+  &quot;provider&quot;: &quot;gemini&quot;,
+  &quot;question&quot;: &quot;What edge case would you test first?&quot;,
+  &quot;seconds&quot;: 0
 }</code></pre><button type="button" class="copy" data-label="Copy JSON"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/></svg><span>Copy JSON</span></button></div></section><section id="check_answer"><h2><a href="#check_answer"><code>check_answer</code></a></h2><h3>Follow a ticket</h3><p>Use the ticket from a pending response. A pending result includes claimed and expiresAt. An answered result contains advice. A failed result contains reason. Stop when a request expires.</p>
   <dl><div><dt>ticket</dt><dd>string · required · uuid · ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$</dd></div><div><dt>seconds</dt><dd>integer · optional · 0–25, default 20</dd></div></dl>
   <div class="box"><pre><code>{
   &quot;ticket&quot;: &quot;&lt;ticket from ask_codex or ask_claude&gt;&quot;,
   &quot;seconds&quot;: 20
 }</code></pre><button type="button" class="copy" data-label="Copy JSON"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/></svg><span>Copy JSON</span></button></div></section><section id="receive_question"><h2><a href="#receive_question"><code>receive_question</code></a></h2><h3>Claim one question</h3><p>Only use in a dedicated advisor session. Returns idle or a claim and the question. A claim reserves the question until the ticket expires. There is no automatic reassignment.</p>
-  <dl><div><dt>provider</dt><dd>string · required · claude, codex</dd></div><div><dt>seconds</dt><dd>integer · optional · 0–25, default 20</dd></div></dl>
+  <dl><div><dt>provider</dt><dd>string · required · ^[a-z][a-z0-9-]{0,47}$</dd></div><div><dt>seconds</dt><dd>integer · optional · 0–25, default 20</dd></div></dl>
   <div class="box"><pre><code>{
   &quot;provider&quot;: &quot;claude&quot;,
   &quot;seconds&quot;: 25

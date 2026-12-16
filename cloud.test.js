@@ -65,7 +65,7 @@ test('OAuth discovery, registration, owner consent, PKCE, code replay and rotati
   assert.ok(next.access_token && next.refresh_token !== tokens.refresh_token)
   assert.equal((await exchange(refresh)).status,400)
   const client = await connect(next.access_token)
-  assert.equal((await client.listTools()).tools.length,6)
+  assert.equal((await client.listTools()).tools.length,7)
 })
 
 test('independent HTTP sessions can exchange advice in both directions', async t => {
@@ -155,4 +155,33 @@ test('agents can discover the guide without authenticating or breaking the MCP c
   const client = await connect()
   const snapshot = await (await fetch(origin+'/tools.json')).json()
   assert.deepEqual(snapshot.tools,(await client.listTools()).tools)
+})
+
+test('route between independent named clients in every direction, with legacy aliases intact', async t => {
+  const { connect } = await fixture(t)
+  const names = ['claude','codex','chatgpt','gemini','antigravity','custom-1']
+  const clients = new Map(await Promise.all(names.map(async name=>[name,await connect()])))
+  const read = res => JSON.parse(res.content[0].text)
+  async function call(who,name,args) {
+    const result = await clients.get(who).callTool({name,arguments:args})
+    assert.ok(!result.isError,result.content[0].text)
+    return read(result)
+  }
+  for (const from of names) for (const to of names) {
+    if (from===to) continue
+    const question = from+' to '+to
+    const {ticket} = await call(from,'ask_peer',{provider:to,question,model:'example',effort:'low',seconds:0})
+    const job = await call(to,'receive_question',{provider:to,seconds:0})
+    assert.equal(job.question,question)
+    assert.equal(job.model,'example')
+    assert.equal(job.effort,'low')
+    await call(to,'send_answer',{claim:job.claim,answer:question})
+    assert.deepEqual(await call(from,'check_answer',{ticket,seconds:0}),{status:'answered',advice:question})
+  }
+  const status = await call('gemini','advisor_status',{})
+  assert.equal(status['custom-1'].polledWithin45s,true)
+  for (const provider of ['','bad name','__proto__','../../file','a'.repeat(49)]) {
+    const bad = await clients.get('claude').callTool({name:'ask_peer',arguments:{provider,question:'x',seconds:0}})
+    assert.equal(bad.isError,true)
+  }
 })
