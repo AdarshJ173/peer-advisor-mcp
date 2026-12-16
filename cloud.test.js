@@ -139,6 +139,10 @@ test('agents can discover the guide without authenticating or breaking the MCP c
   const { origin, connect } = await fixture(t)
   const endpoint = origin+'/mcp'
   const get = accept => fetch(endpoint,{headers:{accept},redirect:'manual'})
+  const head = await fetch(endpoint,{method:'HEAD'})
+  assert.equal(head.status,200)
+  assert.match(head.headers.get('vary'),/Accept/)
+  assert.match(head.headers.get('link'),/llms.txt/)
   const web = await get('text/html')
   const docs = web.headers.get('location')
   assert.equal(web.status,302)

@@ -1,6 +1,6 @@
 # Peer Advisor MCP
 
-> Connect Claude Code and Codex over Streamable HTTP. Ask another active cloud agent for a second opinion, check its reply and verify the result.
+> Connect Claude, Codex, ChatGPT, Gemini and other active MCP clients over Streamable HTTP. Ask another active cloud agent for a second opinion, check its reply and verify the result.
 
 Implementation: https://github.com/AdarshJ173/peer-advisor-mcp
 Public documentation: https://adarshj173.github.io/peer-advisor-mcp/

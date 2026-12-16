@@ -11,7 +11,7 @@ await Promise.all([client.connect(a),relay().connect(b)])
 const {tools} = await client.listTools()
 await client.close()
 const title = 'Peer Advisor MCP'
-const description = 'Connect Claude Code and Codex over Streamable HTTP. Ask another active cloud agent for a second opinion, check its reply and verify the result.'
+const description = 'Connect Claude, Codex, ChatGPT, Gemini and other active MCP clients over Streamable HTTP. Ask another active cloud agent for a second opinion, check its reply and verify the result.'
 const schema = { name:title,description,repository:repo,documentation:base,endpoint:url,transport:'streamable-http',authentication:'OAuth with PKCE S256',tools }
 write('tools.json',JSON.stringify(schema,null,2))
 const index = `# ${title}

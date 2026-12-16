@@ -1,6 +1,6 @@
 {
   "name": "Peer Advisor MCP",
-  "description": "Connect Claude Code and Codex over Streamable HTTP. Ask another active cloud agent for a second opinion, check its reply and verify the result.",
+  "description": "Connect Claude, Codex, ChatGPT, Gemini and other active MCP clients over Streamable HTTP. Ask another active cloud agent for a second opinion, check its reply and verify the result.",
   "repository": "https://github.com/AdarshJ173/peer-advisor-mcp",
   "documentation": "https://adarshj173.github.io/peer-advisor-mcp/",
   "endpoint": "https://peer-advisor-mcp-production.up.railway.app/mcp",

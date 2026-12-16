@@ -19,10 +19,11 @@ export function discovery(app, origin) {
     oauth:origin+'/.well-known/oauth-protected-resource/mcp'
   }))
   app.use('/mcp',(req,res,next) => {
+    res.vary('Accept').vary('Authorization').vary('MCP-Protocol-Version')
     res.set('Link','<'+base+'>; rel="service-doc", <'+base+'llms.txt>; rel="describedby"; type="text/plain", <'+base+'tools.json>; rel="service-desc"; type="application/json"')
     // Leave OAuth challenges and the optional MCP event stream negotiation intact.
     const accept = req.get('accept') || ''
-    if (req.method !== 'GET' || req.headers.authorization || req.get('mcp-protocol-version') || accept.includes('text/event-stream')) return next()
+    if (!['GET','HEAD'].includes(req.method) || req.headers.authorization || req.get('mcp-protocol-version') || accept.includes('text/event-stream')) return next()
     if (accept.includes('text/html')) return res.redirect(302,base)
     if (!accept || accept === '*/*' || accept.includes('text/plain')) return res.sendFile('llms.txt',{root:folder})
     if (accept.includes('application/json')) return res.json({name:'Peer Advisor MCP',endpoint,documentation:base,guide:base+'llms.txt',tools:base+'tools.json'})
