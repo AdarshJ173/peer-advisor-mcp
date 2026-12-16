@@ -12,6 +12,10 @@ Two active assistants can exchange a question and a second opinion across indepe
 
 Connecting the relay alone does not start a model. An idle subscription cannot receive an MCP request by itself. The relay has no model API key, subscription cookie or access to past chats. Each provider handles sign-in and quota in its own session. Railway compute and network usage are metered separately.
 
+## Test from a cloud terminal
+
+If your client cannot install a connector, [run an isolated live Codex check](VERIFY.md) with `npm run verify:codex`. This requires a ChatGPT-backed Codex login and browser approval.
+
 ## Connect two cloud sessions
 
 1. Add the same remote MCP server to both clients. Use the HTTPS origin of **your** deployment followed by `/mcp`. Select OAuth with dynamic client registration. The owner enters the generated `PEER_SECRET` on the deployment's approval page. Check the domain and callback origin first. Keep the secret out of chat.
@@ -37,7 +41,7 @@ Use a private Railway project with this GitHub repository as the source. Generat
 
 For clients that support bearer authentication use the secret through a secure environment variable. The secret grants full relay access. Rotate it and restart to invalidate all connections. OAuth supports PKCE S256, short-lived codes, one-hour access tokens and rotating refresh tokens. This is a single-owner relay. All approved clients share the inbox.
 
-Questions expire after five minutes. The relay holds at most 64 tickets and waits up to 25 seconds per call. A restart clears pending tickets and OAuth registrations. Reconnect after a deployment. Do not scale horizontally without shared storage. A disconnected advisor may leave a claimed ticket unanswered until expiry.
+Questions expire after five minutes. The relay holds at most 64 tickets and waits up to 25 seconds per call. A restart clears pending tickets and OAuth registrations. Reconnect after a deployment. Do not scale horizontally without shared storage. A disconnected advisor may leave a claimed ticket unanswered until expiry. A reported failure returns `status: failed` and a reason. Treat only `answered` as a supplied reply, and verify it independently.
 
 ## Automatic cloud responders
 
