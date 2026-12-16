@@ -30,9 +30,14 @@ export function auth(app, origin, secret) {
       throw new InvalidGrantError('Invalid grant or resource')
     return grant
   }
-  function issue(clientId) {
+  const terminalUri = origin + '/terminal'
+  function issue(clientId, terminal = false) {
     const grant = { clientId, scopes: ['peer'], resource }
     const token = nonce()
+    if (terminal) {
+      save('access:'+token, { ...grant, token, expiresAt: now()+600, extra:{ isolated:nonce() } },600)
+      return { token_type:'Bearer',access_token:token,expires_in:600,scope:'peer' }
+    }
     save('access:'+token, { ...grant, token, expiresAt: now()+3600 }, 3600)
     const refresh = nonce()
     save('refresh:'+refresh, grant, 604800)
@@ -59,11 +64,14 @@ export function auth(app, origin, secret) {
       const key = nonce()
       save('approval:'+key, { ...params, clientId: client.client_id }, 300)
       const destination = new URL(params.redirectUri).origin
+      const notice = params.redirectUri === terminalUri
+        ? 'Allow one cloud terminal to test an isolated inbox for ten minutes. It cannot access your main inbox.'
+        : 'The client at <strong>' + destination + '</strong> can read and answer questions in your private relay.'
       res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
         .set('Referrer-Policy','no-referrer').set('Cache-Control','no-store')
         .send(`<meta name="viewport" content="width=device-width"><title>Peer Advisor</title>
         <h1>Connect Peer Advisor</h1><p>Approve only if you initiated this connection.
-        The client at <strong>${destination}</strong> can read and answer questions in your private relay.</p>
+        ${notice}</p>
         <form method="post" action="/approve"><input type="hidden" name="key" value="${key}">
         <label>Relay secret <input type="password" name="secret" required></label>
         <button>Approve</button></form>`)
@@ -75,7 +83,7 @@ export function auth(app, origin, secret) {
       const grant = verify(client, 'code:'+code, target)
       if (redirect !== grant.redirectUri) throw new InvalidGrantError('Redirect mismatch')
       records.delete('code:'+code)
-      return issue(grant.clientId)
+      return issue(grant.clientId, redirect === terminalUri)
     },
     async exchangeRefreshToken(client, token, scopes, target) {
       const grant = verify(client, 'refresh:'+token, target)
@@ -102,9 +110,25 @@ export function auth(app, origin, secret) {
     const url = new URL(grant.redirectUri)
     const code = nonce()
     save('code:'+code, grant, 90)
+    if (grant.redirectUri === terminalUri) {
+      save('terminal:'+grant.clientId+':'+grant.codeChallenge,code,90)
+      return res.set('Cache-Control','no-store').type('text').send('Cloud test approved. Return to the terminal.')
+    }
     url.searchParams.set('code',code)
     if (grant.state) url.searchParams.set('state',grant.state)
     res.set('Cache-Control','no-store').redirect(303,url.href)
+  })
+  // A cloud terminal cannot receive a browser redirect to localhost.
+  // Release the one-time code only to the process holding its PKCE verifier.
+  app.post('/terminal', express.urlencoded({extended:false,limit:'4kb'}), (req,res) => {
+    res.set('Cache-Control','no-store')
+    const {client_id,code_verifier} = req.body
+    if (typeof client_id !== 'string' || typeof code_verifier !== 'string') return res.sendStatus(400)
+    const key = 'terminal:'+client_id+':'+hash(code_verifier).toString('base64url')
+    const code = get(key)
+    if (!code) return res.sendStatus(204)
+    records.delete(key)
+    res.json({code})
   })
   app.use(mcpAuthRouter({ provider, issuerUrl: new URL(origin), resourceServerUrl: resource, scopesSupported:['peer'] }))
   return requireBearerAuth({ verifier: provider, requiredScopes:['peer'], expectedResource: resource,

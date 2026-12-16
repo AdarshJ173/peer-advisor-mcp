@@ -15,7 +15,7 @@ export function createApp(origin, secret) {
   }, authorize)
   app.post('/mcp', express.json({ limit: '512kb' }), async (req,res) => {
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
-    const server = relay()
+    const server = relay(req.auth.extra?.isolated)
     res.once('close', () => server.close().catch(() => {}))
     await server.connect(transport)
     await transport.handleRequest(req, res, req.body)

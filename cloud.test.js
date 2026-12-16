@@ -105,3 +105,32 @@ test('an advisor failure is terminal and never counted as advice', async t => {
   assert.deepEqual(read(await call('check_answer',{ticket,seconds:0})),{status:'failed',reason:failure})
   assert.equal(read(await call('advisor_status',{})).codex.claimed,0)
 })
+
+test('terminal PKCE token is short-lived and isolated from the main relay', async t => {
+  const { origin, secret, connect } = await fixture(t)
+  const { authorizeTest } = await import('./terminal.js')
+  const tokens = await authorizeTest(origin,async url => {
+    const page = await (await fetch(url)).text()
+    assert.match(page,/isolated inbox/)
+    const key = page.match(/name="key" value="([^"]+)"/)[1]
+    const approval = await fetch(origin+'/approve',{method:'POST',headers:{origin},body:new URLSearchParams({key,secret})})
+    assert.equal(approval.status,200)
+    const client_id = new URL(url).searchParams.get('client_id')
+    assert.equal((await fetch(origin+'/terminal',{method:'POST',body:new URLSearchParams({client_id,code_verifier:'wrong'})})).status,204)
+  },10)
+  assert.equal(tokens.expires_in,600)
+  assert.equal(tokens.refresh_token,undefined)
+  const client = await connect(tokens.access_token)
+  const owner = await connect()
+  const call = (client,name,args) => client.callTool({name,arguments:args})
+  const read = res => JSON.parse(res.content[0].text)
+  const before = read(await call(owner,'advisor_status',{})).codex
+  const {ticket} = read(await call(owner,'ask_codex',{question:'private',seconds:0}))
+  assert.equal((await call(client,'check_answer',{ticket,seconds:0})).isError,true)
+  assert.equal(read(await call(client,'receive_question',{provider:'codex',seconds:0})).status,'idle')
+  assert.deepEqual(read(await call(owner,'advisor_status',{})).codex,{...before,waiting:before.waiting+1})
+  await call(client,'ask_codex',{question:'isolated',seconds:0})
+  const {claim,question} = read(await call(client,'receive_question',{provider:'codex',seconds:0}))
+  assert.equal(question,'isolated')
+  assert.equal((await call(owner,'send_answer',{claim,answer:'wrong'})).isError,true)
+})
