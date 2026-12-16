@@ -4,7 +4,8 @@
   "description": "Cloud MCP relay for second opinions between active AI sessions",
   "scripts": {
     "test": "node --test",
-    "start": "node cloud.js"
+    "start": "node cloud.js",
+    "verify:codex": "node verify.js"
   },
   "keywords": [],
   "author": "",
@@ -16,6 +17,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "express": "^5.3.0",
+    "undici": "^7.30.5",
     "zod": "^4.6.7"
   }
 }
