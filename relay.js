@@ -42,7 +42,7 @@ export function relay() {
     const state = {}
     for (const provider of peer.options) {
       const last = lastPoll.get(provider)
-      const unanswered = [...jobs.values()].filter(job => job.target === provider && !job.answer)
+      const unanswered = [...jobs.values()].filter(job => job.target === provider && !job.result)
       state[provider] = {
         polledWithin45s: !!last && Date.now() - last < 45000,
         waiting: unanswered.filter(job => !job.claim).length,
@@ -53,8 +53,8 @@ export function relay() {
   })
   const seconds = z.number().int().min(0).max(25).default(20)
   const check = async (ticket, timeout, signal) => {
-    const answer = await wait(() => lookup(ticket).answer, timeout, signal)
-    return output(answer ? { status: 'answered', advice: answer } :
+    const result = await wait(() => lookup(ticket).result, timeout, signal)
+    return output(result ??
       { status: 'pending', ticket, claimed: !!lookup(ticket).claim, expiresAt: new Date(lookup(ticket).until).toISOString() })
   }
   for (const target of peer.options) {
@@ -91,12 +91,16 @@ export function relay() {
   })
   server.registerTool('send_answer', {
     description: 'Return text advice for one claimed question. No secrets or private session data.',
-    inputSchema: { claim: id, answer: z.string().trim().min(1).max(64000) }
-  }, async ({claim, answer}) => {
+    inputSchema: {
+      claim: id, answer: z.string().trim().min(1).max(64000).optional(),
+      failure: z.enum(['login_required','timeout','advisor_unavailable']).optional()
+    }
+  }, async ({claim, answer, failure}) => {
     sweep()
     const job = [...jobs.values()].find(j => j.claim === claim)
-    if (!job || job.answer) throw new Error('Invalid, expired or already answered claim.')
-    job.answer = answer
+    if (!job || job.result) throw new Error('Invalid, expired or already answered claim.')
+    if (!!answer === !!failure) throw new Error('Provide exactly one answer or failure.')
+    job.result = failure ? { status: 'failed', reason: failure } : { status: 'answered', advice: answer }
     delete job.input
     return output({ status: 'sent' })
   })

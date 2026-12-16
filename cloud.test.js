@@ -91,3 +91,17 @@ test('independent HTTP sessions can exchange advice in both directions', async t
     assert.equal((await call(caller,'check_answer',{ticket,seconds:0})).advice,'4')
   }
 })
+
+test('an advisor failure is terminal and never counted as advice', async t => {
+  const { connect } = await fixture(t)
+  const client = await connect()
+  const call = (name,args) => client.callTool({name,arguments:args})
+  const read = response => JSON.parse(response.content[0].text)
+  const {ticket} = read(await call('ask_codex',{question:'test',seconds:0}))
+  const {claim} = read(await call('receive_question',{provider:'codex',seconds:0}))
+  const failure = 'login_required'
+  assert.equal((await call('send_answer',{claim,answer:'false success',failure})).isError,true)
+  await call('send_answer',{claim,failure})
+  assert.deepEqual(read(await call('check_answer',{ticket,seconds:0})),{status:'failed',reason:failure})
+  assert.equal(read(await call('advisor_status',{})).codex.claimed,0)
+})
