@@ -1,0 +1,5 @@
+#code{font:700 clamp(18px,5.6vw,26px) monospace;letter-spacing:.04em;user-select:all}
+.site{justify-content:space-between}
+section form button,section a{width:100%;margin-top:8px;border:1px solid #d5deef;border-radius:12px}
+section form button{color:#a22d20}
+a.primary{margin-top:20px}

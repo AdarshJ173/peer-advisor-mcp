@@ -4,9 +4,10 @@
   "description": "Cloud MCP relay for second opinions between active AI sessions",
   "scripts": {
     "test": "node --test",
-    "start": "node cloud.js",
+    "start": "node host.js",
     "verify:codex": "node verify.js",
-    "docs": "node build-docs.js"
+    "docs": "node build-docs.js",
+    "relay": "node cloud.js"
   },
   "keywords": [],
   "author": "",
