@@ -69,7 +69,7 @@ export function auth(app, origin, secret) {
         ? 'Allow one cloud terminal to test an isolated inbox for ten minutes. It cannot access your main inbox.'
         : 'The client at <strong>' + destination + '</strong> can read and answer questions in your private relay.'
       res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
-        .set('Referrer-Policy','no-referrer').set('Cache-Control','no-store')
+        .set('Referrer-Policy','strict-origin').set('Cache-Control','no-store')
         .send(`<meta name="viewport" content="width=device-width"><title>Peer Advisor</title>
         <h1>Connect Peer Advisor</h1><p>Approve only if you initiated this connection.
         ${notice}</p>

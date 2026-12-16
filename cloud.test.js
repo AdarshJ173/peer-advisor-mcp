@@ -47,10 +47,17 @@ test('OAuth discovery, registration, owner consent, PKCE, code replay and rotati
   const code_verifier = randomBytes(32).toString('base64url')
   const code_challenge = createHash('sha256').update(code_verifier).digest('base64url')
   const params = new URLSearchParams({client_id,redirect_uri,resource,code_challenge,code_challenge_method:'S256',response_type:'code',state:'test'})
-  const page = await (await fetch(meta.authorization_endpoint+'?'+params)).text()
+  const consent = await fetch(meta.authorization_endpoint+'?'+params)
+  // no-referrer makes Chromium send Origin: null on the same-site POST.
+  assert.equal(consent.headers.get('referrer-policy'),'strict-origin')
+  const page = await consent.text()
   const key = page.match(/name="key" value="([^"]+)"/)?.[1]
   assert.ok(key)
   const approve = secret => fetch(origin+'/approve',{method:'POST',headers:{origin},redirect:'manual',body:new URLSearchParams({key,secret})})
+  for (const other of ['null','https://untrusted.example']) {
+    const denied = await fetch(origin+'/approve',{method:'POST',headers:{origin:other},redirect:'manual',body:new URLSearchParams({key,secret})})
+    assert.equal(denied.status,403)
+  }
   assert.equal((await approve('incorrect')).status,403)
   const url = new URL((await approve(secret)).headers.get('location'))
   assert.equal(url.searchParams.get('state'),'test')
