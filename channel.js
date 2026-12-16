@@ -19,11 +19,11 @@ function receive(socket, callback) {
   let data = ''
   socket.setEncoding('utf8')
   socket.on('error', () => socket.destroy())
-  socket.on('data', chunk => {
+  socket.on('data', function frame(chunk) {
     data += chunk
     if (data.length > 512000) return socket.destroy()
     if (!data.includes('\n')) return
-    socket.pause()
+    socket.off('data', frame)
     try { callback(JSON.parse(data)) } catch { socket.destroy() }
   })
 }
