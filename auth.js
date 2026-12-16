@@ -1,3 +1,5 @@
+import { approval, message } from './consent/page.js'
+import { fileURLToPath } from 'node:url'
 import { base } from './guide.js'
 import { randomBytes, timingSafeEqual, createHash } from 'node:crypto'
 import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js'
@@ -63,19 +65,11 @@ export function auth(app, origin, secret) {
       if ((params.resource && params.resource.href !== resource.href) ||
           params.scopes?.some(scope => scope !== 'peer')) return res.sendStatus(400)
       const key = nonce()
-      save('approval:'+key, { ...params, clientId: client.client_id }, 300)
-      const destination = new URL(params.redirectUri).origin
-      const notice = params.redirectUri === terminalUri
-        ? 'Allow one cloud terminal to test an isolated inbox for ten minutes. It cannot access your main inbox.'
-        : 'The client at <strong>' + destination + '</strong> can read and answer questions in your private relay.'
-      res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
-        .set('Referrer-Policy','strict-origin').set('Cache-Control','no-store')
-        .send(`<meta name="viewport" content="width=device-width"><title>Peer Advisor</title>
-        <h1>Connect Peer Advisor</h1><p>Approve only if you initiated this connection.
-        ${notice}</p>
-        <form method="post" action="/approve"><input type="hidden" name="key" value="${key}">
-        <label>Relay secret <input type="password" name="secret" required></label>
-        <button>Approve</button></form>`)
+      const tab = nonce()
+      const grant = { ...params, clientId:client.client_id, key, tab, terminal:params.redirectUri === terminalUri }
+      save('approval:'+key, grant, 300)
+      save('tab:'+tab, key, 300)
+      return approval(res,grant)
     },
     async challengeForAuthorizationCode(client, code) {
       return verify(client, 'code:'+code).codeChallenge
@@ -103,17 +97,29 @@ export function auth(app, origin, secret) {
         if (get(prefix+token)?.clientId === client.client_id) records.delete(prefix+token)
     }
   }
+  const expired = res => message(res,410,'Start a new connection',
+    'This request expired or has already been used. Return to your app and choose Connect again.')
+  app.use('/consent', express.static(fileURLToPath(new URL('./consent/',import.meta.url))))
+  app.get('/connect/:tab', (req,res) => {
+    const grant = get('approval:'+get('tab:'+req.params.tab))
+    if (!grant) return expired(res)
+    return approval(res,grant)
+  })
   app.post('/approve', express.urlencoded({extended:false,limit:'4kb'}), (req,res) => {
     const key = 'approval:'+req.body.key
     const grant = get(key)
-    if (req.headers.origin !== origin || !grant || !matches(req.body.secret)) return res.sendStatus(403)
+    if (req.headers.origin !== origin) return message(res,403,'Browser could not be verified',
+      'Return to the app and start a fresh connection. Open the approval link in your regular browser before entering the secret.')
+    if (!grant) return expired(res)
+    if (!matches(req.body.secret)) return approval(res.status(403),grant,true)
+    records.delete('tab:'+grant.tab)
     records.delete(key)
     const url = new URL(grant.redirectUri)
     const code = nonce()
     save('code:'+code, grant, 90)
     if (grant.redirectUri === terminalUri) {
       save('terminal:'+grant.clientId+':'+grant.codeChallenge,code,90)
-      return res.set('Cache-Control','no-store').type('text').send('Cloud test approved. Return to the terminal.')
+      return message(res,200,'Cloud test approved','Return to the terminal to see the test results. You can close this tab.')
     }
     url.searchParams.set('code',code)
     if (grant.state) url.searchParams.set('state',grant.state)

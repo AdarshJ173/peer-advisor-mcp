@@ -58,9 +58,19 @@ test('OAuth discovery, registration, owner consent, PKCE, code replay and rotati
     const denied = await fetch(origin+'/approve',{method:'POST',headers:{origin:other},redirect:'manual',body:new URLSearchParams({key,secret})})
     assert.equal(denied.status,403)
   }
-  assert.equal((await approve('incorrect')).status,403)
+  const tabPath = page.match(/id="tab" href="(\/connect\/[^"]+)"/)[1]
+  assert.ok(!tabPath.includes(key) && !tabPath.includes(secret))
+  const tab = await fetch(origin+tabPath)
+  assert.equal(tab.headers.get('cache-control'),'no-store')
+  assert.ok((await tab.text()).includes('value="'+key+'"'))
+  const wrong = await approve('incorrect')
+  assert.equal(wrong.status,403)
+  assert.match(await wrong.text(),/secret didn’t match/)
+  assert.equal((await fetch(origin+tabPath)).status,200)
   const url = new URL((await approve(secret)).headers.get('location'))
   assert.equal(url.searchParams.get('state'),'test')
+  assert.equal((await fetch(origin+tabPath)).status,410)
+  assert.equal((await approve(secret)).status,410)
   const exchange = fields => fetch(meta.token_endpoint,{method:'POST',body:new URLSearchParams({client_id,resource,...fields})})
   const grant = {code:url.searchParams.get('code'),code_verifier,redirect_uri,grant_type:'authorization_code'}
   assert.equal((await exchange({...grant,code_verifier:'x'.repeat(43)})).status,400)

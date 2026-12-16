@@ -1,0 +1,31 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at top,#e3ebff,transparent 70%),#f7f9fd;color:#15223d;font:16px/1.55 system-ui,sans-serif;padding:22px 14px}
+main{width:min(100%,470px);min-width:0;padding:32px;background:white;border:1px solid #dce2ef;border-radius:23px;box-shadow:0 15px 45px #183b7810}
+header,.site,.links,button,a,.field{display:flex;align-items:center;gap:10px}
+header{font-size:20px;font-weight:720;letter-spacing:-.7px}
+header span{background:#ebefff;border-radius:5px;font:700 12px monospace;letter-spacing:.05em;padding:3px 6px;color:#254ad1}
+h1{font-size:clamp(23px,6vw,30px);letter-spacing:-.045em;margin:25px 0 14px;line-height:1.17}
+p{color:#47546c;margin:13px 0;overflow-wrap:anywhere}
+.site{color:#1b3766;background:#f0f5ff;border-radius:12px;padding:11px 15px;font-weight:600;overflow-wrap:anywhere}
+svg{flex:none}
+form{margin-top:20px}
+label{font-weight:650}
+.field{border:1px solid #9dabc2;border-radius:12px;margin-top:6px;gap:0}
+input{min-width:0;width:100%;font:inherit;color:inherit;padding:13px;border:none;background:none;border-radius:11px}
+button,a{cursor:pointer;border:0;background:none;color:#264ac9;font:600 15px system-ui,sans-serif;min-height:46px;justify-content:center;padding:0 14px;text-decoration:none}
+:focus-visible{outline:3px solid #254ee3;outline-offset:2px}
+.primary{width:100%;background:#2b51e8;border-radius:12px;color:white;min-height:52px;font-size:17px;margin-top:8px}
+.primary:hover{background:#193fc3}
+details{font-size:15px}
+summary{cursor:pointer;color:#2449c7;font-weight:550;padding:11px 0}
+details p{margin:0 0 12px}
+#error{color:#962516;font-size:15px}
+section{border-top:1px solid #e0e6f0;margin-top:24px;padding-top:16px}
+section p{font-size:14px;margin:10px 0 0}
+#feedback:not(:empty){color:#146348;font-weight:600}
+.links>*{flex:1;min-width:0;border:1px solid #d5deef;border-radius:10px}
+.links>*:hover,#show:hover{background:#f0f5ff}
+@media(max-width:500px){body{background:#fff;padding:0;display:block}main{margin:auto;border:0;box-shadow:none;padding:26px 20px}.links>*{padding:0 5px;gap:6px}}
+@media(max-width:350px){.links{flex-direction:column;align-items:stretch}main{padding:18px 15px}}
+
