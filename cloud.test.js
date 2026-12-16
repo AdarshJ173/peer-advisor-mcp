@@ -33,7 +33,7 @@ async function fixture(t) {
 test('OAuth discovery, registration, owner consent, PKCE, code replay and rotation', async t => {
   const { origin, secret, connect } = await fixture(t)
   const resource = origin + '/mcp'
-  const denied = await fetch(resource)
+  const denied = await fetch(resource,{method:'POST'})
   assert.equal(denied.status,401)
   const metadata = denied.headers.get('www-authenticate').match(/resource_metadata="([^"]+)"/)[1]
   assert.equal((await (await fetch(metadata)).json()).resource,resource)
@@ -133,4 +133,26 @@ test('terminal PKCE token is short-lived and isolated from the main relay', asyn
   const {claim,question} = read(await call(client,'receive_question',{provider:'codex',seconds:0}))
   assert.equal(question,'isolated')
   assert.equal((await call(owner,'send_answer',{claim,answer:'wrong'})).isError,true)
+})
+
+test('agents can discover the guide without authenticating or breaking the MCP challenge', async t => {
+  const { origin, connect } = await fixture(t)
+  const endpoint = origin+'/mcp'
+  const get = accept => fetch(endpoint,{headers:{accept},redirect:'manual'})
+  const web = await get('text/html')
+  const docs = web.headers.get('location')
+  assert.equal(web.status,302)
+  assert.match(docs,/github\.io\/peer-advisor-mcp\/$/)
+  assert.equal((await (await get('application/json')).json()).guide,docs+'llms.txt')
+  assert.match(await (await get('text/plain')).text(),/ask_codex/)
+  const stream = await get('text/event-stream')
+  assert.equal(stream.status,401)
+  assert.match(stream.headers.get('link'),/service-doc/)
+  const post = await fetch(endpoint,{method:'POST'})
+  assert.equal(post.status,401)
+  const meta = await (await fetch(origin+'/.well-known/oauth-protected-resource/mcp')).json()
+  assert.equal(meta.resource_documentation,docs)
+  const client = await connect()
+  const snapshot = await (await fetch(origin+'/tools.json')).json()
+  assert.deepEqual(snapshot.tools,(await client.listTools()).tools)
 })

@@ -1,3 +1,4 @@
+import { base } from './guide.js'
 import { randomBytes, timingSafeEqual, createHash } from 'node:crypto'
 import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js'
 import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js'
@@ -130,7 +131,7 @@ export function auth(app, origin, secret) {
     records.delete(key)
     res.json({code})
   })
-  app.use(mcpAuthRouter({ provider, issuerUrl: new URL(origin), resourceServerUrl: resource, scopesSupported:['peer'] }))
+  app.use(mcpAuthRouter({ provider, serviceDocumentationUrl:new URL(base), resourceName:'Peer Advisor MCP', issuerUrl: new URL(origin), resourceServerUrl: resource, scopesSupported:['peer'] }))
   return requireBearerAuth({ verifier: provider, requiredScopes:['peer'], expectedResource: resource,
     resourceMetadataUrl: origin+'/.well-known/oauth-protected-resource/mcp' })
 }

@@ -1,3 +1,4 @@
+import { discovery } from './discovery.js'
 import express from 'express'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { auth } from './auth.js'
@@ -8,7 +9,7 @@ export function createApp(origin, secret) {
   app.disable('x-powered-by')
   const authorize = auth(app, origin, secret)
   app.get('/health', (_,res) => res.json({ ok: true }))
-  app.get('/', (_,res) => res.type('text').send('Peer Advisor MCP\nConnect to ' + origin + '/mcp with OAuth.'))
+  discovery(app, origin)
   app.use('/mcp', (req,res,next) => {
     if (req.headers.origin && req.headers.origin !== origin) return res.sendStatus(403)
     next()
