@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node --test",
     "start": "node cloud.js",
-    "verify:codex": "node verify.js"
+    "verify:codex": "node verify.js",
+    "docs": "node build-docs.js"
   },
   "keywords": [],
   "author": "",

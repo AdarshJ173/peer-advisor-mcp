@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /peer-advisor-mcp/
+Sitemap: https://adarshj173.github.io/peer-advisor-mcp/sitemap.xml
