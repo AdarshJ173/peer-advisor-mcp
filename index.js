@@ -48,5 +48,6 @@ if (claude) {
     inputSchema: { request_id: z.string().uuid(), answer: z.string().trim().min(1).max(64000) }
   }, async args => result(channel.reply(args)))
 }
+process.stdin.once('end', () => channel.stop())
 server.server.onclose = () => channel.stop()
 await server.connect(new StdioServerTransport())

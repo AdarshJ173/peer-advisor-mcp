@@ -32,6 +32,11 @@ export async function consult({ question, model, effort }, signal) {
     return text
   } catch (err) {
     signal?.throwIfAborted()
+    if (err.code === 'ENOENT' && err.path === 'codex') throw new Error('Install the Codex CLI and check PATH.')
+    if (err.message === 'auth' || /401 Unauthorized|sign in again|not logged in/i.test(err.stderr))
+      throw new Error('Run codex login with ChatGPT in a terminal and retry.')
+    if (/unexpected argument|unknown feature/i.test(err.stderr)) throw new Error('Update the Codex CLI to support isolated execution.')
+    if (/Read-only file system/i.test(err.stderr)) throw new Error('Codex needs a writable local home directory.')
     if (err.killed) throw new Error('Codex timed out.')
     throw new Error('Check codex login (ChatGPT), CLI version, model, effort and quota. No API fallback.')
   } finally {
