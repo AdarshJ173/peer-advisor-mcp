@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: peer-advisor-mcp
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev --ignore-scripts
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: PEER_SECRET
+        generateValue: true

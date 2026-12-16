@@ -84,7 +84,7 @@ export function auth(app, origin, secret) {
       return issue(grant.clientId)
     },
     async verifyAccessToken(token) {
-      if (matches(token)) return { token, clientId:'owner', scopes:['peer'], resource }
+      if (matches(token)) return { token, clientId:'owner', expiresAt:now()+3600, scopes:['peer'], resource }
       const info = get('access:'+token)
       if (!info) throw new InvalidTokenError('Sign in again')
       return info
