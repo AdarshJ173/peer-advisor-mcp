@@ -1,0 +1,40 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { mkdtemp, rm, readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const run = promisify(execFile)
+const allowed = ['HOME','USER','PATH','LANG','TMPDIR','CODEX_HOME','XDG_RUNTIME_DIR',
+  'HTTPS_PROXY','HTTP_PROXY','NO_PROXY','SSL_CERT_FILE','NODE_EXTRA_CA_CERTS']
+
+export async function consult({ question, model, effort }, signal) {
+  const cwd = await mkdtemp(join(tmpdir(), 'peer-'))
+  const env = Object.fromEntries(allowed.filter(k => process.env[k]).map(k => [k, process.env[k]]))
+  const opts = { cwd, env, signal, timeout: 5000, maxBuffer: 1024 * 1024 }
+  try {
+    const login = await run('codex', ['login', 'status'], opts)
+    if (!/logged in using chatgpt/i.test(login.stdout + login.stderr))
+      throw new Error('auth')
+    const file = join(cwd, 'answer')
+    const args = ['exec', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check',
+      '--sandbox', 'read-only', '--disable', 'shell_tool', '--disable', 'hooks',
+      '-c', 'web_search="disabled"', '-c', 'forced_login_method="chatgpt"',
+      '-c', 'approval_policy="never"', '-o', file]
+    if (model) args.push('--model', model)
+    if (effort) args.push('-c', 'model_reasoning_effort="' + effort + '"')
+    const pending = run('codex', [...args, '-'], { ...opts, timeout: 150000 })
+    pending.child.stdin.on('error', () => {})
+    pending.child.stdin.end('Give independent advice from the question alone. Do not use tools or delegate.\n\n' + question)
+    await pending
+    const text = (await readFile(file, 'utf8')).trim()
+    if (!text) throw new Error('empty')
+    return text
+  } catch (err) {
+    signal?.throwIfAborted()
+    if (err.killed) throw new Error('Codex timed out.')
+    throw new Error('Check codex login (ChatGPT), CLI version, model, effort and quota. No API fallback.')
+  } finally {
+    await rm(cwd, { recursive: true, force: true })
+  }
+}
