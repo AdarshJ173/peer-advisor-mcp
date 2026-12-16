@@ -72,3 +72,29 @@ else fs.writeFileSync(args[args.indexOf('-o')+1], JSON.stringify(args)+fs.readFi
   await writeFile(file, '#!/bin/sh\necho "Logged in with an API key"\n')
   assert.equal((await call(claude, 'ask_codex', args)).isError, true)
 })
+
+test('cancelling a caller releases the channel and rejects late replies', { timeout: 12000 }, async t => {
+  const { claude, codex } = await setup(t)
+  const event = new Promise(resolve => claude.setNotificationHandler(z.object({
+    method: z.literal('notifications/claude/channel'), params: z.any()
+  }), resolve))
+  await call(claude, 'listen')
+  const abort = new AbortController()
+  const pending = codex.callTool({ name: 'ask_claude', arguments: { question: 'cancel me' } },
+    undefined, { signal: abort.signal })
+  const { params } = await event
+  abort.abort()
+  await assert.rejects(pending)
+  await new Promise(resolve => setTimeout(resolve, 200))
+  const late = await call(claude, 'reply', { request_id: params.meta.request_id, answer: 'late' })
+  assert.equal(late.isError, true)
+})
+
+test('reject a shared directory before listening', async t => {
+  const { home, claude } = await setup(t)
+  const { mkdir, chmod } = await import('node:fs/promises')
+  const dir = join(home, '.peer-advisor')
+  await mkdir(dir)
+  await chmod(dir, 0o755)
+  assert.equal((await call(claude, 'listen')).isError, true)
+})
