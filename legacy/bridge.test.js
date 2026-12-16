@@ -17,7 +17,7 @@ async function setup(t) {
   async function connect(role) {
     const client = new Client({ name: 'test', version: '1' })
     const transport = new StdioClientTransport({ command: process.execPath,
-      args: ['index.js', role], env: { HOME: home, PATH: home + ':' + process.env.PATH,
+      args: ['legacy/index.js', role], env: { HOME: home, PATH: home + ':' + process.env.PATH,
         OPENAI_API_KEY: 'must-not-pass', PEER_GITHUB_TOKEN: 'must-not-pass' } })
     await client.connect(transport)
     clients.push(client)

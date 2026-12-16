@@ -2,7 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
-import { consult } from './codex.js'
+import { consult } from '../codex.js'
 import { askClaude, listener } from './channel.js'
 
 const role = process.argv[2]
