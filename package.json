@@ -4,7 +4,8 @@
   "description": "Local second opinions for Claude Code and Codex",
   "main": "index.js",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "setup": "node setup.js"
   },
   "keywords": [],
   "author": "",
