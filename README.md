@@ -12,6 +12,21 @@ Two active assistants can exchange a question and a second opinion across indepe
 
 Connecting the relay alone does not start a model. An idle subscription cannot receive an MCP request by itself. The relay has no model API key, subscription cookie or access to past chats. Each provider handles sign-in and quota in its own session. Railway compute and network usage are metered separately.
 
+## Cross-client routing
+
+Use `ask_peer` to reach any named inbox. A second client calls `receive_question` with the same provider name and returns a reply with `send_answer`. Swap roles for the reverse direction. The original `ask_claude` and `ask_codex` tools still work.
+
+| Inbox | Possible receiver |
+| --- | --- |
+| chatgpt | Active ChatGPT session with MCP tools |
+| claude | Active Claude session or experimental Claude Code channel |
+| codex | Codex session or signed-in Codex CLI worker |
+| gemini | Active Gemini-capable client polling this name |
+| antigravity | Antigravity session or experimental official CLI worker |
+| custom-1 | Another authorized client using that name |
+
+Names do not authenticate providers or launch models. Clients must have the necessary MCP tools and outbound network access. No pooling or sharing of provider credentials.
+
 ## Test from a cloud terminal
 
 If your client cannot install a connector, [run an isolated live Codex check](VERIFY.md) with `npm run verify:codex`. This requires a ChatGPT-backed Codex login and browser approval.
@@ -45,10 +60,10 @@ Questions expire after five minutes. The relay holds at most 64 tickets and wait
 
 ## Automatic cloud responders
 
-See [Cloud workers](WORKERS.md) for Codex CLI and the experimental Claude Code channel. The general MCP approach above works without running either CLI on a personal computer. Browser clients need remote MCP tool support. A background responder still requires a running cloud session.
+See [Cloud workers](WORKERS.md) for Codex CLI and the experimental Claude Code channel and Antigravity CLI worker. The general MCP approach above works without running either CLI on a personal computer. Browser clients need remote MCP tool support. A background responder still requires a running cloud session.
 
 ## Development
 
-Node.js 22+ and OpenSSL are required for the test suite. Run `npm ci --ignore-scripts` and `npm test`. Tests use simulated model responses and real MCP transports. No model credits are required. The original same-host experiment in legacy/ is outside the cloud server execution path.
+Node.js 22.19+ and OpenSSL are required for the test suite. Run `npm ci --ignore-scripts` and `npm test`. Tests use simulated model responses and real MCP transports. No model credits are required. Run `npm run docs` after changing tool schemas, source guides or the README. GitHub Pages publishes from main /docs. The original same-host experiment in legacy/ is outside the cloud server execution path.
 
 [MIT license](LICENSE)
