@@ -5,6 +5,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
+import { consultGoogle } from './antigravity.js'
 import { consult } from './codex.js'
 
 const provider = process.argv[2]
@@ -12,7 +13,7 @@ const endpoint = new URL(process.env.PEER_URL)
 const secret = process.env.PEER_ACCESS_TOKEN || process.env.PEER_SECRET
 if (endpoint.protocol !== 'https:' || endpoint.pathname !== '/mcp' || !secret || secret.length < 32)
   throw new Error('Set PEER_URL to your HTTPS /mcp URL and supply PEER_ACCESS_TOKEN or PEER_SECRET.')
-if (!['claude','codex'].includes(provider)) throw new Error('Choose claude or codex.')
+if (!['claude','codex','antigravity'].includes(provider)) throw new Error('Choose claude, codex or antigravity.')
 
 const client = new Client({ name:'peer-worker',version:'0.1.0' })
 const controller = new AbortController()
@@ -53,7 +54,7 @@ async function channel() {
   }
 }
 
-const answer = provider === 'claude' ? await channel() : consult
+const answer = provider === 'claude' ? await channel() : provider === 'antigravity' ? consultGoogle : consult
 try {
   await client.connect(new StreamableHTTPClientTransport(endpoint, {
     requestInit:{redirect:'error',headers:{Authorization:'Bearer '+secret}}
@@ -65,7 +66,7 @@ try {
     try {
       result = { answer:(await answer(job,signal)).slice(0,64000) }
     } catch (error) {
-      result = { failure: /Run codex login/.test(error.message) ? 'login_required' :
+      result = { failure: /Run (codex|agy) login/.test(error.message) ? 'login_required' :
         /timeout|timed out/i.test(error.message) ? 'timeout' : 'advisor_unavailable' }
     }
     if (!signal.aborted) await call('send_answer',{claim:job.claim,...result})

@@ -71,6 +71,8 @@ export function relay(room = 'main') {
     effort: z.enum(['none','minimal','low','medium','high','xhigh']).optional()
   }
   const ask = (target, {seconds, ...input}, {signal}) => {
+    if (target === 'codex' && input.effort === 'max') throw new Error('Choose a supported Codex reasoning effort.')
+    if (target === 'antigravity' && input.effort === 'minimal') throw new Error('Choose a supported Antigravity effort.')
     sweep()
     if (jobs.size >= 64) throw new Error('Relay full. Wait for old tickets to expire.')
     const ticket = randomUUID()
@@ -85,7 +87,7 @@ export function relay(room = 'main') {
   }
   server.registerTool('ask_peer', {
     description: 'Ask an active named inbox. This routes text only. No provider login or model launch. Model and effort are requests to the receiver.',
-    inputSchema: { provider: peer, ...questionFields }
+    inputSchema: { provider: peer, ...questionFields, effort: z.enum(['none','minimal','low','medium','high','xhigh','max']).optional() }
   }, ({provider,...input},ctx) => ask(provider,input,ctx))
   server.registerTool('check_answer', {
     description: 'Wait for existing advice. Do not resubmit the question.',

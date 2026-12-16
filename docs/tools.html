@@ -31,7 +31,7 @@
   &quot;effort&quot;: &quot;high&quot;,
   &quot;seconds&quot;: 20
 }</code></pre><button type="button" class="copy" data-label="Copy JSON"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/></svg><span>Copy JSON</span></button></div></section><section id="ask_peer"><h2><a href="#ask_peer"><code>ask_peer</code></a></h2><h3>Ask any named inbox</h3><p>Set provider to the exact name used by the receiver. Names are routing labels, not verified model identities. Use a lowercase letter followed by up to 47 lowercase letters, digits or hyphens. Only send sanitized text to trusted active sessions.</p>
-  <dl><div><dt>provider</dt><dd>string · required · ^[a-z][a-z0-9-]{0,47}$</dd></div><div><dt>question</dt><dd>string · required · up to 32000 characters</dd></div><div><dt>seconds</dt><dd>integer · optional · 0–25, default 20</dd></div><div><dt>model</dt><dd>string · optional · ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$</dd></div><div><dt>effort</dt><dd>string · optional · none, minimal, low, medium, high, xhigh</dd></div></dl>
+  <dl><div><dt>provider</dt><dd>string · required · ^[a-z][a-z0-9-]{0,47}$</dd></div><div><dt>question</dt><dd>string · required · up to 32000 characters</dd></div><div><dt>seconds</dt><dd>integer · optional · 0–25, default 20</dd></div><div><dt>model</dt><dd>string · optional · ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$</dd></div><div><dt>effort</dt><dd>string · optional · none, minimal, low, medium, high, xhigh, max</dd></div></dl>
   <div class="box"><pre><code>{
   &quot;provider&quot;: &quot;gemini&quot;,
   &quot;question&quot;: &quot;What edge case would you test first?&quot;,
