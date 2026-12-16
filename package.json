@@ -1,0 +1,23 @@
+{
+  "name": "peer-advisor-mcp",
+  "version": "0.1.0",
+  "description": "Local second opinions for Claude Code and Codex",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "peer-advisor": "./index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}
