@@ -1,0 +1,90 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { randomBytes, createHash } from 'node:crypto'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { createApp } from './app.js'
+
+async function fixture(t) {
+  const secret = randomBytes(32).toString('hex')
+  const server = createServer().listen(0, '127.0.0.1')
+  await once(server,'listening')
+  const origin = 'http://127.0.0.1:' + server.address().port
+  server.on('request',createApp(origin, secret))
+  const clients = []
+  t.after(async () => {
+    await Promise.all(clients.map(client => client.close()))
+    server.close()
+    server.closeAllConnections()
+  })
+  async function connect(token = secret) {
+    const client = new Client({name:'cloud-test',version:'1'})
+    await client.connect(new StreamableHTTPClientTransport(new URL(origin+'/mcp'), {
+      requestInit: { headers: { Authorization: 'Bearer '+token } }
+    }))
+    clients.push(client)
+    return client
+  }
+  return { origin, secret, connect }
+}
+
+test('OAuth discovery, registration, owner consent, PKCE, code replay and rotation', async t => {
+  const { origin, secret, connect } = await fixture(t)
+  const resource = origin + '/mcp'
+  const denied = await fetch(resource)
+  assert.equal(denied.status,401)
+  const metadata = denied.headers.get('www-authenticate').match(/resource_metadata="([^"]+)"/)[1]
+  assert.equal((await (await fetch(metadata)).json()).resource,resource)
+  const meta = await (await fetch(origin+'/.well-known/oauth-authorization-server')).json()
+  const redirect_uri = 'https://example.org/callback'
+  const registration = await fetch(meta.registration_endpoint,{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({redirect_uris:[redirect_uri],token_endpoint_auth_method:'none',grant_types:['authorization_code','refresh_token']})})
+  const {client_id} = await registration.json()
+  assert.ok(client_id)
+  const code_verifier = randomBytes(32).toString('base64url')
+  const code_challenge = createHash('sha256').update(code_verifier).digest('base64url')
+  const params = new URLSearchParams({client_id,redirect_uri,resource,code_challenge,code_challenge_method:'S256',response_type:'code',state:'test'})
+  const page = await (await fetch(meta.authorization_endpoint+'?'+params)).text()
+  const key = page.match(/name="key" value="([^"]+)"/)?.[1]
+  assert.ok(key)
+  const approve = secret => fetch(origin+'/approve',{method:'POST',headers:{origin},redirect:'manual',body:new URLSearchParams({key,secret})})
+  assert.equal((await approve('incorrect')).status,403)
+  const url = new URL((await approve(secret)).headers.get('location'))
+  assert.equal(url.searchParams.get('state'),'test')
+  const exchange = fields => fetch(meta.token_endpoint,{method:'POST',body:new URLSearchParams({client_id,resource,...fields})})
+  const grant = {code:url.searchParams.get('code'),code_verifier,redirect_uri,grant_type:'authorization_code'}
+  assert.equal((await exchange({...grant,code_verifier:'x'.repeat(43)})).status,400)
+  const tokens = await (await exchange(grant)).json()
+  assert.ok(tokens.access_token)
+  assert.equal((await exchange(grant)).status,400)
+  const refresh = {grant_type:'refresh_token',refresh_token:tokens.refresh_token}
+  const next = await (await exchange(refresh)).json()
+  assert.ok(next.access_token && next.refresh_token !== tokens.refresh_token)
+  assert.equal((await exchange(refresh)).status,400)
+  const client = await connect(next.access_token)
+  assert.equal((await client.listTools()).tools.length,5)
+})
+
+test('independent HTTP sessions can exchange advice in both directions', async t => {
+  const { connect } = await fixture(t)
+  const a = await connect()
+  const b = await connect()
+  async function call(client,name,args) {
+    const res = await client.callTool({ name, arguments:args })
+    assert.ok(!res.isError,res.content[0].text)
+    return JSON.parse(res.content[0].text)
+  }
+  for (const [caller, advisor, provider] of [[a,b,'codex'],[b,a,'claude']]) {
+    const {ticket} = await call(caller,'ask_'+provider,{question:'What is 2+2?',seconds:0})
+    const job = await call(advisor,'receive_question',{provider,seconds:0})
+    assert.equal(job.question,'What is 2+2?')
+    assert.equal((await call(advisor,'receive_question',{provider,seconds:0})).status,'idle')
+    const args = {claim:job.claim,answer:'4'}
+    await call(advisor,'send_answer',args)
+    assert.equal((await advisor.callTool({name:'send_answer',arguments:args})).isError,true)
+    assert.equal((await call(caller,'check_answer',{ticket,seconds:0})).advice,'4')
+  }
+})
