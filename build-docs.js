@@ -45,3 +45,6 @@ for (const name of ['sitemap.xml','sitemaps.xml']) write(name,`<?xml version="1.
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${pages.map(path=>'  <url><loc>'+base+path+'</loc></url>').join('\n')}
 </urlset>`)
+
+import { renderPages } from './site.js'
+renderPages(tools,pages,write)
