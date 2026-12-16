@@ -1,0 +1,9 @@
+# Peer Advisor MCP
+
+> A single-owner, open-source Model Context Protocol relay for second opinions between active cloud sessions. MIT licensed.
+
+- [Setup](https://github.com/AdarshJ173/peer-advisor-mcp#connect-two-cloud-sessions): Connect two active clients with Streamable HTTP and OAuth.
+- [Live verification](https://github.com/AdarshJ173/peer-advisor-mcp/blob/main/VERIFY.md): Run an isolated Codex test from a cloud terminal.
+- [Cloud workers](https://github.com/AdarshJ173/peer-advisor-mcp/blob/main/WORKERS.md): Requirements for automatic responses.
+
+Only use a relay authorized by its owner. Never share credentials in chat.
