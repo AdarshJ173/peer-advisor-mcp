@@ -65,7 +65,7 @@ test('OAuth discovery, registration, owner consent, PKCE, code replay and rotati
   assert.ok(next.access_token && next.refresh_token !== tokens.refresh_token)
   assert.equal((await exchange(refresh)).status,400)
   const client = await connect(next.access_token)
-  assert.equal((await client.listTools()).tools.length,5)
+  assert.equal((await client.listTools()).tools.length,6)
 })
 
 test('independent HTTP sessions can exchange advice in both directions', async t => {
@@ -80,6 +80,9 @@ test('independent HTTP sessions can exchange advice in both directions', async t
   for (const [caller, advisor, provider] of [[a,b,'codex'],[b,a,'claude']]) {
     const {ticket} = await call(caller,'ask_'+provider,{question:'What is 2+2?',seconds:0})
     const job = await call(advisor,'receive_question',{provider,seconds:0})
+    const status = await call(caller,'advisor_status',{})
+    assert.equal(status[provider].polledWithin45s,true)
+    assert.equal(status[provider].claimed,1)
     assert.equal(job.question,'What is 2+2?')
     assert.equal((await call(advisor,'receive_question',{provider,seconds:0})).status,'idle')
     const args = {claim:job.claim,answer:'4'}
