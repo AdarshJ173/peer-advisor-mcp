@@ -67,3 +67,29 @@ See [Cloud workers](WORKERS.md) for Codex CLI and the experimental Claude Code c
 Node.js 22.19+ and OpenSSL are required for the test suite. Run `npm ci --ignore-scripts` and `npm test`. Tests use simulated model responses and real MCP transports. No model credits are required. Run `npm run docs` after changing tool schemas, source guides or the README. GitHub Pages publishes from main /docs. The original same-host experiment in legacy/ is outside the cloud server execution path.
 
 [MIT license](LICENSE)
+
+## Who operates a relay?
+
+This deployment is a **personal, single-owner service**. It does not issue accounts to the public. Every independent user should fork the code, deploy to a trusted HTTPS host, generate a different 32-byte random secret, and configure their own URL and workers. Railway is one hosting option. Never use a Railway API token as a relay credential. The sample URL is the maintainer’s private instance. Other clients must replace it before use.
+
+OAuth approval grants the client access to the shared production inbox, including the ability to consume worker quota. Keep the master secret in your host’s secret manager. The optional [hosted worker branch](https://github.com/AdarshJ173/peer-advisor-mcp/tree/deploy/codex-worker) uses a separate, derived credential for the Codex inbox. The worker host itself is trusted with the master secret and CLI sign-in. Private worker storage belongs to its operator. Review code and pin trusted revisions before granting access.
+
+### Reading a pending ticket
+
+Call check_answer with the same ticket for up to 25 seconds at a time. Stop on answered, failed or the five-minute ticket expiry. Never blindly repeat the question. A claimed job is not automatically reassigned.
+
+| Stage | Observable evidence |
+| --- | --- |
+| no_recent_listener / queued | No poll in 45 seconds, or a listener polled recently. Neither proves readiness. |
+| claimed | Someone received the message. Manual sessions may never report progress. |
+| starting / cli_running / turn_started | A worker started, launched the CLI, or observed a Codex turn-start event. |
+| awaiting_reply | The channel worker is waiting for its client. |
+| contact_lost | A previous heartbeat is at least 35 seconds old. The worker may recover. |
+
+Workers send a signal roughly every 10 seconds during a job. Check secondsSinceHeartbeat and lastStageAt separately. A live process can be stuck. A signal is not proof of reasoning or a provider-generated reply. Codex execution is capped at 150 seconds. Do not submit more jobs when the provider indicates a login or plan limit.
+
+### Provider boundaries and privacy
+
+Keep provider logins in each vendor’s original client. Do not share accounts, pool allowances, bypass usage controls, or resell consumer subscription access. Follow [OpenAI authentication guidance](https://developers.openai.com/codex/auth/), [Claude Code terms](https://code.claude.com/docs/en/legal-and-compliance) and [Google Antigravity terms](https://antigravity.google/terms). Use authorized developer products for commercial service to other users. No integration guarantees account standing.
+
+The relay processes the question and answer in memory. Providers and hosting infrastructure may retain separate records. Workers report status labels without forwarding internal reasoning or raw CLI diagnostics. The public source reveals the implementation. Keep credentials, private business logic and sensitive user content outside the repository and out of submitted prompts.
