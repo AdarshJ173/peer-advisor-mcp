@@ -27,7 +27,7 @@ test('cloud workers over HTTPS with simulated model responses', {timeout:20000},
   const results = []
   http.on('request',(req,res) => {
     res.once('finish', () => {
-      if (req.body?.params?.name === 'send_answer') results.push(req.body.params.arguments.answer)
+      if (req.body?.params?.name === 'send_answer' && req.body.params.arguments.answer) results.push(req.body.params.arguments.answer)
     })
     app(req,res)
   })

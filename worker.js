@@ -1,3 +1,4 @@
+import { heartbeat } from './progress.js'
 import './proxy.js'
 import { setTimeout as wait } from 'node:timers/promises'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -62,13 +63,14 @@ try {
   while (!signal.aborted) {
     const job = await call('receive_question',{provider,seconds:25})
     if (job.status === 'idle') continue
+    const beat=heartbeat(call,job.claim,provider==='claude'?'awaiting_reply':'starting')
     let result
     try {
-      result = { answer:(await answer(job,signal)).slice(0,64000) }
+      result = { answer:(await answer(job,signal,beat.update)).slice(0,64000) }
     } catch (error) {
       result = { failure: /Run (codex|agy) login/.test(error.message) ? 'login_required' :
         /timeout|timed out/i.test(error.message) ? 'timeout' : 'advisor_unavailable' }
-    }
+    } finally { beat.stop() }
     if (!signal.aborted) await call('send_answer',{claim:job.claim,...result})
     await wait(500)
   }

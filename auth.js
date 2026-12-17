@@ -1,3 +1,4 @@
+import { codexWorkerToken } from './worker-token.js'
 import { approval, message } from './consent/page.js'
 import { fileURLToPath } from 'node:url'
 import { base } from './guide.js'
@@ -13,6 +14,7 @@ const now = () => Math.floor(Date.now()/1000)
 
 export function auth(app, origin, secret) {
   if (!secret || secret.length < 32) throw new Error('Set a random PEER_SECRET of 32+ characters.')
+  const workerDigest = hash(codexWorkerToken(secret))
   const resource = new URL('/mcp', origin)
   const records = new Map()
   function save(key, value, seconds) {
@@ -88,6 +90,8 @@ export function auth(app, origin, secret) {
     },
     async verifyAccessToken(token) {
       if (matches(token)) return { token, clientId:'owner', expiresAt:now()+3600, scopes:['peer'], resource }
+      if (timingSafeEqual(hash(token),workerDigest))
+        return {token,clientId:'codex-worker',expiresAt:now()+3600,scopes:['peer'],resource,extra:{worker:'codex'}}
       const info = get('access:'+token)
       if (!info) throw new InvalidTokenError('Sign in again')
       return info
