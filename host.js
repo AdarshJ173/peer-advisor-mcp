@@ -58,7 +58,7 @@ const labels={
   authorizing:['Sign in with ChatGPT','Copy the code below and enter it on OpenAI’s site. Return here after you approve.'],
   connecting:['Connecting to the relay','Checking the connection to your private inbox.'],
   reconnecting:['Reconnecting','Retrying automatically. If this persists, check the relay status and secret.'],
-  thinking:['Answering a question','Codex is working on a consultation.'],
+  working:['Answering a question','Codex is working on a consultation.'],
   listening:['Listening for questions','Send a fresh ask_codex request from Claude. You can close this page.'],
   expired:['Sign in again','OpenAI rejected the saved session. Start a fresh sign-in.'],
   login_error:['Sign-in did not finish','The code may have expired or the CLI could not reach OpenAI. Please retry.'],
@@ -70,14 +70,14 @@ app.get('/',(req,res)=>{
   const {phase,code,completed,lastResult}=worker.state()
   const [title,detail]=labels[phase]
   const retry=['expired','login_error','offline'].includes(phase)
-  const busy=['thinking','checking','signing_out'].includes(phase)
+  const busy=['working','checking','signing_out'].includes(phase)
   return page(res,`<div id="state" data-phase="${phase}" data-count="${completed}" data-result="${lastResult||''}">
     <h1>${title}</h1><p>${detail}</p>
     ${code?`<div class="site"><strong id="code">${code}</strong><button id="copy" hidden>Copy</button></div>
     <a class="primary" href="https://auth.openai.com/codex/device" target="_blank" rel="noopener noreferrer">Open OpenAI sign-in ↗</a>
     <p>Keep the code private. If prompted, enable device code sign-in in ChatGPT → Settings → Security.</p>`:''}
     ${retry?'<form method="post" action="/start"><button class="primary">Start sign-in</button></form>':''}
-    ${phase==='listening'||phase==='thinking'?`<div class="site">Replies since restart: ${completed}</div><p>Last delivery: ${lastResult||'No replies yet'}</p>`:''}
+    ${phase==='listening'||phase==='working'?`<div class="site">Replies since restart: ${completed}</div><p>Last delivery: ${lastResult||'No replies yet'}</p>`:''}
     <section><a href="/">Refresh status</a>
     ${!busy&&phase!=='offline'?'<form method="post" action="/logout"><button>Sign out of Codex</button></form>':''}
     <p>The control page locks after 20 minutes. This does not stop the worker.</p></section></div>`)

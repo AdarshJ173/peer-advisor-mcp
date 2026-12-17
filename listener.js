@@ -1,3 +1,5 @@
+import { heartbeat } from './progress.js'
+import { codexWorkerToken } from './worker-token.js'
 import './proxy.js'
 import { execFile, spawn } from 'node:child_process'
 import { promisify, stripVTControlCharacters } from 'node:util'
@@ -38,7 +40,7 @@ export function createListener(endpoint, secret) {
       try {
         phase='connecting'
         await client.connect(new StreamableHTTPClientTransport(endpoint,{
-          requestInit:{redirect:'error',headers:{Authorization:'Bearer '+secret}}
+          requestInit:{redirect:'error',headers:{Authorization:'Bearer '+codexWorkerToken(secret)}}
         }),{signal,timeout:20000})
         await call('advisor_status',{})
         while (!signal.aborted) {
@@ -46,15 +48,16 @@ export function createListener(endpoint, secret) {
           const job=await call('receive_question',{provider:'codex',seconds:25})
           failures=0
           if (job.status==='idle') continue
-          phase='thinking'
+          phase='working'
           const payload={claim:job.claim}
+          const beat=heartbeat(call,job.claim)
           try {
-            payload.answer=(await consult(job,signal)).slice(0,64000)
+            payload.answer=(await consult(job,signal,beat.update)).slice(0,64000)
           } catch (err) {
             if (signal.aborted) return
             payload.failure=/Run codex login/.test(err.message)?'login_required':
               /timed out/.test(err.message)?'timeout':'advisor_unavailable'
-          }
+          } finally { beat.stop() }
           await call('send_answer',payload)
           lastResult=payload.failure || 'answered'
           if (payload.answer) completed++
@@ -86,7 +89,7 @@ export function createListener(endpoint, secret) {
     function parse(chunk) {
       if (child!==login || code) return
       buffer=(buffer+chunk.toString()).slice(-8192)
-      if (!buffer.endsWith('\n')) return
+      if (!buffer.includes('\n')) return
       code=deviceCode(buffer)
       if (code) { phase='authorizing'; buffer='' }
     }
@@ -102,7 +105,7 @@ export function createListener(endpoint, secret) {
     })
   }
   async function logout() {
-    if (['checking','thinking','signing_out'].includes(phase)) return
+    if (['checking','working','signing_out'].includes(phase)) return
     phase='signing_out'
     current?.abort()
     const child=login
