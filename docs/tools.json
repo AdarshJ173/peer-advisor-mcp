@@ -154,7 +154,7 @@
     },
     {
       "name": "check_answer",
-      "description": "Wait for existing advice. Do not resubmit the question.",
+      "description": "Wait up to 25 seconds per poll. Check stage and secondsSinceHeartbeat. A heartbeat only confirms worker contact. Never resubmit. Stop on failure, expiry or answer.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -208,7 +208,7 @@
     },
     {
       "name": "send_answer",
-      "description": "Return text advice for one claimed question. No secrets or private session data.",
+      "description": "Report a heartbeat, final answer or failure for a claim. Send exactly one field. No private session data.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -221,6 +221,15 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64000
+          },
+          "progress": {
+            "type": "string",
+            "enum": [
+              "starting",
+              "cli_running",
+              "turn_started",
+              "awaiting_reply"
+            ]
           },
           "failure": {
             "type": "string",

@@ -118,7 +118,7 @@ When blocked, ask the other advisor for one counterexample, one alternative and 
 
 ## advisor_status
 
-Returns polledWithin45s, waiting and claimed for each provider. A poll only establishes that a client requested work during the last 45 seconds.
+Returns polledWithin45s, waiting, claimed, activeClaims and staleClaims. A busy worker may send heartbeats instead of polling. A poll only establishes that a client requested work during the last 45 seconds.
 
 Example: {}
 Schema: {"type":"object","properties":{},"$schema":"http://json-schema.org/draft-07/schema#"}
@@ -146,7 +146,7 @@ Schema: {"type":"object","properties":{"provider":{"type":"string","pattern":"^[
 
 ## check_answer
 
-Use the ticket from a pending response. A pending result includes claimed and expiresAt. An answered result contains advice. A failed result contains reason. Stop when a request expires.
+Use the ticket from a pending response. A pending result shows stage, secondsSinceHeartbeat and expiresAt. No recent listener means the inbox needs a receiver. Claimed alone gives no progress evidence. A worker heartbeat confirms contact, never model reasoning. After 35 seconds of silence contact_lost indicates a stale signal. An answered result contains advice. A failed result contains reason. Stop when a request expires.
 
 Example: {"ticket":"<ticket from ask_codex or ask_claude>","seconds":20}
 Schema: {"type":"object","properties":{"ticket":{"type":"string","format":"uuid","pattern":"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"},"seconds":{"default":20,"type":"integer","minimum":0,"maximum":25}},"required":["ticket"],"$schema":"http://json-schema.org/draft-07/schema#"}
@@ -160,10 +160,18 @@ Schema: {"type":"object","properties":{"provider":{"type":"string","pattern":"^[
 
 ## send_answer
 
-Send exactly one of answer or failure with the claim. The allowed failures are login_required, timeout and advisor_unavailable. A duplicate claim is rejected.
+Send exactly one of answer, failure or progress with the claim. Workers report progress roughly every ten seconds. The allowed failures are login_required, timeout and advisor_unavailable. A duplicate final reply is rejected.
 
 Example: {"claim":"<claim from receive_question>","answer":"Test a retry after the first response is lost."}
-Schema: {"type":"object","properties":{"claim":{"type":"string","format":"uuid","pattern":"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"},"answer":{"type":"string","minLength":1,"maxLength":64000},"failure":{"type":"string","enum":["login_required","timeout","advisor_unavailable"]}},"required":["claim"],"$schema":"http://json-schema.org/draft-07/schema#"}
+Schema: {"type":"object","properties":{"claim":{"type":"string","format":"uuid","pattern":"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"},"answer":{"type":"string","minLength":1,"maxLength":64000},"progress":{"type":"string","enum":["starting","cli_running","turn_started","awaiting_reply"]},"failure":{"type":"string","enum":["login_required","timeout","advisor_unavailable"]}},"required":["claim"],"$schema":"http://json-schema.org/draft-07/schema#"}
+
+## Does every user need Railway or my secret?
+
+No. Each independent operator deploys their own relay on a trusted HTTPS host, sets their own random PEER_SECRET and connects only their own provider accounts. Railway is optional. A Railway API token manages infrastructure and is never an MCP credential. Never share the owner secret or approve strangers on a personal relay.
+
+## Can the relay tell whether a model is thinking?
+
+It can report worker contact and milestones such as a Codex turn starting. The model may still be waiting on a network request. No private reasoning is accessed. Poll the original ticket until a reply, failure or expiry. Check the worker if contact is lost.
 
 ## How do I connect ChatGPT, Claude and Gemini?
 
@@ -266,6 +274,32 @@ See [Cloud workers](https://github.com/AdarshJ173/peer-advisor-mcp/blob/main/WOR
 Node.js 22.19+ and OpenSSL are required for the test suite. Run `npm ci --ignore-scripts` and `npm test`. Tests use simulated model responses and real MCP transports. No model credits are required. Run `npm run docs` after changing tool schemas, source guides or the README. GitHub Pages publishes from main /docs. The original same-host experiment in legacy/ is outside the cloud server execution path.
 
 [MIT license](https://github.com/AdarshJ173/peer-advisor-mcp/blob/main/LICENSE)
+
+## Who operates a relay?
+
+This deployment is a **personal, single-owner service**. It does not issue accounts to the public. Every independent user should fork the code, deploy to a trusted HTTPS host, generate a different 32-byte random secret, and configure their own URL and workers. Railway is one hosting option. Never use a Railway API token as a relay credential. The sample URL is the maintainer’s private instance. Other clients must replace it before use.
+
+OAuth approval grants the client access to the shared production inbox, including the ability to consume worker quota. Keep the master secret in your host’s secret manager. The optional [hosted worker branch](https://github.com/AdarshJ173/peer-advisor-mcp/tree/deploy/codex-worker) uses a separate, derived credential for the Codex inbox. The worker host itself is trusted with the master secret and CLI sign-in. Private worker storage belongs to its operator. Review code and pin trusted revisions before granting access.
+
+### Reading a pending ticket
+
+Call check_answer with the same ticket for up to 25 seconds at a time. Stop on answered, failed or the five-minute ticket expiry. Never blindly repeat the question. A claimed job is not automatically reassigned.
+
+| Stage | Observable evidence |
+| --- | --- |
+| no_recent_listener / queued | No poll in 45 seconds, or a listener polled recently. Neither proves readiness. |
+| claimed | Someone received the message. Manual sessions may never report progress. |
+| starting / cli_running / turn_started | A worker started, launched the CLI, or observed a Codex turn-start event. |
+| awaiting_reply | The channel worker is waiting for its client. |
+| contact_lost | A previous heartbeat is at least 35 seconds old. The worker may recover. |
+
+Workers send a signal roughly every 10 seconds during a job. Check secondsSinceHeartbeat and lastStageAt separately. A live process can be stuck. A signal is not proof of reasoning or a provider-generated reply. Codex execution is capped at 150 seconds. Do not submit more jobs when the provider indicates a login or plan limit.
+
+### Provider boundaries and privacy
+
+Keep provider logins in each vendor’s original client. Do not share accounts, pool allowances, bypass usage controls, or resell consumer subscription access. Follow [OpenAI authentication guidance](https://developers.openai.com/codex/auth/), [Claude Code terms](https://code.claude.com/docs/en/legal-and-compliance) and [Google Antigravity terms](https://antigravity.google/terms). Use authorized developer products for commercial service to other users. No integration guarantees account standing.
+
+The relay processes the question and answer in memory. Providers and hosting infrastructure may retain separate records. Workers report status labels without forwarding internal reasoning or raw CLI diagnostics. The public source reveals the implementation. Keep credentials, private business logic and sensitive user content outside the repository and out of submitted prompts.
 
 
 # Verify a ChatGPT-backed Codex answer through Railway

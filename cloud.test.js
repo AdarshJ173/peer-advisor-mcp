@@ -206,3 +206,31 @@ test('route between independent named clients in every direction, with legacy al
     assert.equal(bad.isError,true)
   }
 })
+
+test('worker contact, turn start, lost contact and a terminal reply stay distinct',async t=>{
+  const {activity} = await import('./progress.js')
+  const {connect}=await fixture(t)
+  const client=await connect()
+  const call=async(name,args)=>JSON.parse((await client.callTool({name,arguments:args})).content[0].text)
+  const {ticket,stage}=await call('ask_codex',{question:'hi',seconds:0})
+  assert.equal(stage,'no_recent_listener')
+  const {claim}=await call('receive_question',{provider:'codex',seconds:0})
+  const check=()=>call('check_answer',{ticket,seconds:0})
+  assert.equal((await check()).stage,'claimed')
+  await call('send_answer',{claim,progress:'turn_started'})
+  assert.equal((await check()).stage,'turn_started')
+  assert.equal(activity({claim,stage:'turn_started',beat:1000,until:300000},0,37000).stage,'contact_lost')
+  await call('send_answer',{claim,answer:'ok'})
+  assert.deepEqual(await check(),{status:'answered',advice:'ok'})
+})
+
+test('derived worker credential cannot submit new requests or read another provider inbox', async t=>{
+  const {codexWorkerToken}=await import('./worker-token.js')
+  const {connect,secret}=await fixture(t)
+  const worker=await connect(codexWorkerToken(secret))
+  assert.deepEqual((await worker.listTools()).tools.map(x=>x.name),['advisor_status','receive_question','send_answer'])
+  const denied=await worker.callTool({name:'receive_question',arguments:{provider:'claude',seconds:0}})
+  assert.equal(denied.isError,true)
+  const status=await worker.callTool({name:'receive_question',arguments:{provider:'codex',seconds:0}})
+  assert.equal(JSON.parse(status.content[0].text).status,'idle')
+})
