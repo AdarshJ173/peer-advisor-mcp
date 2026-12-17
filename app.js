@@ -5,11 +5,11 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { auth } from './auth.js'
 import { relay } from './relay.js'
 
-export function createApp(origin, secret, wakeClaude) {
+export function createApp(origin, secret, wakeClaude, directory) {
   const app = express()
   app.locals.room = randomUUID()
   app.disable('x-powered-by')
-  const authorize = auth(app, origin, secret)
+  const authorize = auth(app, origin, secret, directory)
   app.get('/health', (_,res) => res.json({ ok: true }))
   discovery(app, origin)
   app.use('/mcp', (req,res,next) => {
