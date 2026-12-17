@@ -6,6 +6,24 @@ import { z } from 'zod'
 
 const jobs = new Map()
 const lastPoll = new Map()
+// Gemini Apps can initiate a call but cannot be woken by posting to an inbox.
+const geminiReceivers = new Map()
+function receiveGemini(room, seconds, signal) {
+  if (!seconds || signal.aborted) return {status:'idle'}
+  if (geminiReceivers.has(room)) throw new Error('A Gemini receiver is already listening.')
+  return new Promise(resolve => {
+    const idle = () => finish({status:'idle'})
+    const timer = setTimeout(idle, seconds*1000)
+    function finish(result) {
+      clearTimeout(timer)
+      signal.removeEventListener('abort',idle)
+      geminiReceivers.delete(room)
+      resolve(result)
+    }
+    signal.addEventListener('abort',idle,{once:true})
+    geminiReceivers.set(room,finish)
+  })
+}
 const original = ['claude','codex']
 const defaults = [...original,'chatgpt','gemini','antigravity']
 const peer = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/).describe(
@@ -51,6 +69,7 @@ export function relay(room = 'main', worker, wakeClaude) {
     for (const job of jobs.values()) if (job.room === room && !job.result) names.add(job.target)
     for (const name of names) {
       state[name] = {
+        ...(name==='gemini' ? {readyNow:geminiReceivers.has(room)} : {}),
         polledWithin45s: lastPoll.has(room + ':' + name),
         waiting: 0, claimed: 0, activeClaims: 0, staleClaims: 0
       }
@@ -82,6 +101,13 @@ export function relay(room = 'main', worker, wakeClaude) {
     if (jobs.size >= 64) throw new Error('Relay full. Wait for old tickets to expire.')
     const ticket = randomUUID()
     const job = { room, target, input, until: Date.now() + 300000 }
+    if (target==='gemini') {
+      const deliver=geminiReceivers.get(room)
+      if (!deliver) return output({status:'failed',reason:'advisor_unavailable',
+        next:'No active Gemini receiver. Nothing queued. Start receive_question in Gemini before asking.'})
+      job.claim=randomUUID()
+      deliver({claim:job.claim,...input})
+    }
     jobs.set(ticket, job)
     if (target === 'claude' && wakeClaude) {
       job.trigger = 'requesting'
@@ -120,6 +146,7 @@ export function relay(room = 'main', worker, wakeClaude) {
     const key = room + ':' + provider
     if (!lastPoll.has(key) && lastPoll.size >= 512) throw new Error('Too many active inboxes. Retry in 45 seconds.')
     lastPoll.set(key, {room,provider,time:Date.now()})
+    if (provider==='gemini') return output(await receiveGemini(room,seconds,signal))
     const job = await wait(() => {
       for (const job of jobs.values()) {
         if (job.room !== room || job.target !== provider || job.claim) continue

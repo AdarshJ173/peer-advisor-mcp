@@ -211,8 +211,14 @@ test('route between independent named clients in every direction, with legacy al
   for (const from of names) for (const to of names) {
     if (from===to) continue
     const question = from+' to '+to
+    let listening
+    if(to==='gemini') {
+      listening=call(to,'receive_question',{provider:to,seconds:10})
+      for(let i=0;i<50 && !(await call(from,'advisor_status',{})).gemini.readyNow;i++)
+        await new Promise(resolve=>setTimeout(resolve,20))
+    }
     const {ticket} = await call(from,'ask_peer',{provider:to,question,model:'example',effort:'low',seconds:0})
-    const job = await call(to,'receive_question',{provider:to,seconds:0})
+    const job = await (listening ?? call(to,'receive_question',{provider:to,seconds:0}))
     assert.equal(job.question,question)
     assert.equal(job.model,'example')
     assert.equal(job.effort,'low')
@@ -297,4 +303,18 @@ test('a trigger failure leaves the ticket claimable', async t=>{
   const result=await call('ask_claude',{question:'hi',seconds:1})
   assert.equal(result.stage,'trigger_unknown')
   assert.ok((await call('receive_question',{provider:'claude',seconds:0})).claim)
+})
+
+test('Gemini refuses offline delivery even after a recent poll, leaving no ticket',async t=>{
+  const {connect}=await fixture(t)
+  const client=await connect()
+  const call=async(name,args)=>JSON.parse((await client.callTool({name,arguments:args})).content[0].text)
+  await call('receive_question',{provider:'gemini',seconds:0})
+  const result=await call('ask_peer',{provider:'gemini',question:'test',seconds:25})
+  assert.equal(result.reason,'advisor_unavailable')
+  assert.equal(result.ticket,undefined)
+  const {gemini}=await call('advisor_status',{})
+  assert.equal(gemini.polledWithin45s,true)
+  assert.equal(gemini.readyNow,false)
+  assert.equal(gemini.waiting,0)
 })
