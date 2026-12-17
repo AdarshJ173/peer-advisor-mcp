@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
@@ -7,17 +10,24 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createApp } from './app.js'
 
-async function fixture(t, wakeClaude) {
+async function fixture(t, wakeClaude, directory) {
   const secret = randomBytes(32).toString('hex')
   const server = createServer().listen(0, '127.0.0.1')
   await once(server,'listening')
   const origin = 'http://127.0.0.1:' + server.address().port
-  server.on('request',createApp(origin, secret, wakeClaude))
+  let app = createApp(origin, secret, wakeClaude, directory)
+  server.on('request',(req,res)=>app(req,res))
+  function restart(key=secret) {
+    app.locals.closeAuth()
+    app = createApp(origin, key, wakeClaude, directory)
+  }
   const clients = []
   t.after(async () => {
     await Promise.all(clients.map(client => client.close()))
     server.close()
     server.closeAllConnections()
+    app.locals.closeAuth()
+    if (directory) rmSync(directory,{force:true,recursive:true})
   })
   async function connect(token = secret) {
     const client = new Client({name:'cloud-test',version:'1'})
@@ -27,11 +37,12 @@ async function fixture(t, wakeClaude) {
     clients.push(client)
     return client
   }
-  return { origin, secret, connect }
+  return { origin, secret, connect, restart }
 }
 
 test('OAuth discovery, registration, owner consent, PKCE, code replay and rotation', async t => {
-  const { origin, secret, connect } = await fixture(t)
+  const directory=mkdtempSync(join(tmpdir(),'oauth-'))
+  const { origin, secret, connect, restart } = await fixture(t,undefined,directory)
   const resource = origin + '/mcp'
   const denied = await fetch(resource,{method:'POST'})
   assert.equal(denied.status,401)
@@ -44,6 +55,7 @@ test('OAuth discovery, registration, owner consent, PKCE, code replay and rotati
     body:JSON.stringify({redirect_uris:[redirect_uri],token_endpoint_auth_method:'none',grant_types:['authorization_code','refresh_token']})})
   const {client_id} = await registration.json()
   assert.ok(client_id)
+  restart()
   const code_verifier = randomBytes(32).toString('base64url')
   const code_challenge = createHash('sha256').update(code_verifier).digest('base64url')
   const params = new URLSearchParams({client_id,redirect_uri,resource,code_challenge,code_challenge_method:'S256',response_type:'code',state:'test'})
@@ -78,11 +90,19 @@ test('OAuth discovery, registration, owner consent, PKCE, code replay and rotati
   assert.ok(tokens.access_token)
   assert.equal((await exchange(grant)).status,400)
   const refresh = {grant_type:'refresh_token',refresh_token:tokens.refresh_token}
+  const disk=readFileSync(join(directory,'peer-oauth.sqlite'))
+  for(const value of [client_id,secret,tokens.access_token,tokens.refresh_token,redirect_uri])
+    assert.equal(disk.includes(value),false)
+  restart()
   const next = await (await exchange(refresh)).json()
   assert.ok(next.access_token && next.refresh_token !== tokens.refresh_token)
+  restart()
   assert.equal((await exchange(refresh)).status,400)
   const client = await connect(next.access_token)
   assert.equal((await client.listTools()).tools.length,7)
+  restart(randomBytes(32).toString('hex'))
+  assert.equal((await fetch(meta.authorization_endpoint+'?'+params)).status,400)
+  assert.equal((await fetch(resource,{method:'POST',headers:{authorization:'Bearer '+next.access_token}})).status,401)
 })
 
 test('independent HTTP sessions can exchange advice in both directions', async t => {
