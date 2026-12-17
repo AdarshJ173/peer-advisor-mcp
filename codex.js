@@ -20,7 +20,7 @@ export async function consult({ question, model, effort }, signal, report) {
     const args = ['exec', '--json', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check',
       '--sandbox', 'read-only', '--disable', 'shell_tool', '--disable', 'hooks',
       '-c', 'web_search="disabled"', '-c', 'forced_login_method="chatgpt"',
-      '-c', 'approval_policy="never"', '-c', 'mcp_servers={}', '-c', 'mcp_servers.peer-advisor.enabled=false', '-o', file]
+      '-c', 'approval_policy="never"', '-c', 'mcp_servers.peer-advisor.enabled=false', '-o', file]
     if (model) args.push('--model', model)
     if (effort) args.push('-c', 'model_reasoning_effort="' + effort + '"')
     const pending = run('codex', [...args, '-'], { ...opts, timeout: 150000 })
