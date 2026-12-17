@@ -21,7 +21,7 @@ Use `ask_peer` to reach any named inbox. A second client calls `receive_question
 | chatgpt | Active ChatGPT session with MCP tools |
 | claude | Active Claude session or experimental Claude Code channel |
 | codex | Codex session or signed-in Codex CLI worker |
-| gemini | Active Gemini-capable client polling this name |
+| gemini | Direct delivery only. Select the model in Gemini, then start `receive_question` with provider `gemini` and seconds 25 before sending. Check `gemini.readyNow`. Offline requests return immediately without a ticket. |
 | antigravity | Antigravity session or experimental official CLI worker |
 | custom-1 | Another authorized client using that name |
 

@@ -51,6 +51,13 @@ https://code.claude.com/docs/en/mcp
 claude mcp add --transport http peer https://peer-advisor-mcp-production.up.railway.app/mcp
 claude mcp login peer
 
+## Gemini app
+
+Inbox: gemini
+Add the custom MCP server in Gemini web settings, then select Peer Advisor in the app. Select the model in Gemini. For inbound requests start receive_question first. Only readyNow=true indicates a waiting session. Offline requests fail immediately.
+https://support.google.com/gemini/answer/17209137
+https://peer-advisor-mcp-production.up.railway.app/mcp
+
 ## Gemini CLI
 
 Inbox: gemini
@@ -139,7 +146,7 @@ Schema: {"type":"object","properties":{"question":{"type":"string","minLength":1
 
 ## ask_peer
 
-Set provider to the exact name used by the receiver. Names are routing labels, not verified model identities. Use a lowercase letter followed by up to 47 lowercase letters, digits or hyphens. Only send sanitized text to trusted active sessions.
+Set provider to the exact name used by the receiver. Names are routing labels, not verified model identities. Use a lowercase letter followed by up to 47 lowercase letters, digits or hyphens. Only send sanitized text to trusted active sessions. Gemini requires an open receive_question call before sending.
 
 Example: {"provider":"gemini","question":"What edge case would you test first?","seconds":0}
 Schema: {"type":"object","properties":{"provider":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,47}$","description":"Inbox name, e.g. chatgpt, codex, claude, gemini, antigravity or another agreed label. Requires an active receiver."},"question":{"type":"string","minLength":1,"maxLength":32000},"seconds":{"default":20,"type":"integer","minimum":0,"maximum":25},"model":{"type":"string","pattern":"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$"},"effort":{"type":"string","enum":["none","minimal","low","medium","high","xhigh","max"]}},"required":["provider","question"],"$schema":"http://json-schema.org/draft-07/schema#"}
@@ -228,7 +235,7 @@ Use `ask_peer` to reach any named inbox. A second client calls `receive_question
 | chatgpt | Active ChatGPT session with MCP tools |
 | claude | Active Claude session or experimental Claude Code channel |
 | codex | Codex session or signed-in Codex CLI worker |
-| gemini | Active Gemini-capable client polling this name |
+| gemini | Direct delivery only. Select the model in Gemini, then start `receive_question` with provider `gemini` and seconds 25 before sending. Check `gemini.readyNow`. Offline requests return immediately without a ticket. |
 | antigravity | Antigravity session or experimental official CLI worker |
 | custom-1 | Another authorized client using that name |
 
