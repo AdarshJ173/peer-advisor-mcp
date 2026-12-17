@@ -24,7 +24,9 @@ export function activity(job,lastPollAt,now=Date.now()) {
   if (!job.claim && job.trigger) return {
     status:'pending', stage:'trigger_'+job.trigger, claimed:false,
     secondsSinceHeartbeat:null, lastStageAt:null, expiresAt:new Date(job.until).toISOString(),
-    next:['accepted','requesting'].includes(job.trigger) ?
+    next:job.claudeRunUrl ?
+      'Show the owner claudeRunUrl to check connector access and approvals. Keep polling this ticket only.' :
+      ['accepted','requesting'].includes(job.trigger) ?
       'Waiting for a Claude task to claim. Poll this ticket only.' :
       'Check Claude task credentials, limits and runs. A manual listener can still claim this ticket. Do not resubmit.'
   }

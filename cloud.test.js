@@ -261,10 +261,14 @@ test('Claude task receives no question text and polling never fires again', asyn
   const config={CLAUDE_FIRE_URL:url,CLAUDE_FIRE_TOKEN:'test-token'}
   assert.equal(claudeTask({}),undefined)
   assert.throws(()=>claudeTask({...config,CLAUDE_FIRE_URL:url+'.example.org'}))
+  const session={type:'routine_fire',claude_code_session_id:'session_test',
+    claude_code_session_url:'https://claude.ai/code/session_test'}
+  const unsafe=claudeTask(config,async()=>Response.json({...session,claude_code_session_url:'https://example.org/'}))
+  assert.deepEqual(await unsafe(),{trigger:'accepted'})
   const calls=[]
   const {connect}=await fixture(t,claudeTask(config,async (...args)=>{
     calls.push(args)
-    return new Response('{}')
+    return Response.json(session)
   }))
   const client=await connect()
   const call=async(name,args)=>JSON.parse((await client.callTool({name,arguments:args})).content[0].text)
@@ -272,7 +276,9 @@ test('Claude task receives no question text and polling never fires again', asyn
   const {ticket,stage}=await call('ask_peer',{provider:'claude',question:'private',seconds:0})
   assert.equal(stage,'trigger_requesting')
   await call('check_answer',{ticket,seconds:1})
-  assert.equal((await call('check_answer',{ticket,seconds:0})).stage,'trigger_accepted')
+  const pending=await call('check_answer',{ticket,seconds:0})
+  assert.equal(pending.stage,'trigger_accepted')
+  assert.equal(pending.claudeRunUrl,session.claude_code_session_url)
   assert.equal(calls.length,1)
   const [[endpoint,options]]=calls
   assert.equal(endpoint,url)

@@ -68,7 +68,7 @@ export function relay(room = 'main', worker, wakeClaude) {
     const result = await wait(() => lookup(ticket, room).result, timeout, signal)
     if (result) return output(result)
     const job=lookup(ticket,room)
-    return output({ticket,...activity(job,lastPoll.get(room+':'+job.target)?.time)})
+    return output({ticket,claudeRunUrl:job.claudeRunUrl,...activity(job,lastPoll.get(room+':'+job.target)?.time)})
   }
   const questionFields = {
     question: z.string().trim().min(1).max(32000), seconds,
@@ -87,7 +87,10 @@ export function relay(room = 'main', worker, wakeClaude) {
       job.trigger = 'requesting'
       // Let an already waiting session claim first. Never retry an ambiguous POST.
       delay(500).then(async () => {
-        if (!job.claim && jobs.has(ticket)) job.trigger = await wakeClaude()
+        if (job.claim || !jobs.has(ticket)) return
+        const {trigger,claudeRunUrl} = await wakeClaude()
+        job.trigger = trigger
+        job.claudeRunUrl = claudeRunUrl
       }).catch(() => { job.trigger = 'unknown' })
     }
     return check(ticket, seconds, signal)

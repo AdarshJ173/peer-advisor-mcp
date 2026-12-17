@@ -13,7 +13,17 @@ export function claudeTask({ CLAUDE_FIRE_URL: url, CLAUDE_FIRE_TOKEN: token }, p
         'content-type':'application/json'
       }, body:'{}'
     })
-    await response.body?.cancel()
-    return response.ok ? 'accepted' : response.status===429 ? 'rate_limited' : 'rejected'
+    if (!response.ok) {
+      await response.body?.cancel()
+      return {trigger:response.status===429 ? 'rate_limited' : 'rejected'}
+    }
+    // Return only the provider's canonical, authenticated run link.
+    const data = await response.json().catch(()=>null)
+    const id = data?.claude_code_session_id
+    if (data?.type==='routine_fire' && typeof id==='string' && /^session_[A-Za-z0-9_-]{1,128}$/.test(id)) {
+      const claudeRunUrl = 'https://claude.ai/code/'+id
+      if (data.claude_code_session_url===claudeRunUrl) return {trigger:'accepted',claudeRunUrl}
+    }
+    return {trigger:'accepted'}
   }
 }
