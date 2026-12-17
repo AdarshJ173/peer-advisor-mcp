@@ -21,6 +21,13 @@ export function activity(job,lastPollAt,now=Date.now()) {
   const stage=!job.claim ?
     (lastPollAt!==undefined && now-lastPollAt<45000?'queued':'no_recent_listener') :
     secondsSinceHeartbeat===null?'claimed':secondsSinceHeartbeat>=35?'contact_lost':job.stage
+  if (!job.claim && job.trigger) return {
+    status:'pending', stage:'trigger_'+job.trigger, claimed:false,
+    secondsSinceHeartbeat:null, lastStageAt:null, expiresAt:new Date(job.until).toISOString(),
+    next:['accepted','requesting'].includes(job.trigger) ?
+      'Waiting for a Claude task to claim. Poll this ticket only.' :
+      'Check Claude task credentials, limits and runs. A manual listener can still claim this ticket. Do not resubmit.'
+  }
   return {
     status:'pending',stage,claimed:!!job.claim,secondsSinceHeartbeat,
     lastStageAt:job.stageAt===undefined?null:new Date(job.stageAt).toISOString(),

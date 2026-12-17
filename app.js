@@ -5,7 +5,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { auth } from './auth.js'
 import { relay } from './relay.js'
 
-export function createApp(origin, secret) {
+export function createApp(origin, secret, wakeClaude) {
   const app = express()
   app.locals.room = randomUUID()
   app.disable('x-powered-by')
@@ -18,7 +18,8 @@ export function createApp(origin, secret) {
   }, authorize)
   app.post('/mcp', express.json({ limit: '512kb' }), async (req,res) => {
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
-    const server = relay(req.auth.extra?.isolated ?? app.locals.room, req.auth.extra?.worker)
+    const server = relay(req.auth.extra?.isolated ?? app.locals.room, req.auth.extra?.worker,
+      req.auth.extra?.isolated ? undefined : wakeClaude)
     res.once('close', () => server.close().catch(() => {}))
     await server.connect(transport)
     await transport.handleRequest(req, res, req.body)
