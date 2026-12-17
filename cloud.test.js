@@ -7,12 +7,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createApp } from './app.js'
 
-async function fixture(t) {
+async function fixture(t, wakeClaude) {
   const secret = randomBytes(32).toString('hex')
   const server = createServer().listen(0, '127.0.0.1')
   await once(server,'listening')
   const origin = 'http://127.0.0.1:' + server.address().port
-  server.on('request',createApp(origin, secret))
+  server.on('request',createApp(origin, secret, wakeClaude))
   const clients = []
   t.after(async () => {
     await Promise.all(clients.map(client => client.close()))
@@ -233,4 +233,42 @@ test('derived worker credential cannot submit new requests or read another provi
   assert.equal(denied.isError,true)
   const status=await worker.callTool({name:'receive_question',arguments:{provider:'codex',seconds:0}})
   assert.equal(JSON.parse(status.content[0].text).status,'idle')
+})
+
+import { claudeTask } from './claude-task.js'
+test('Claude task receives no question text and polling never fires again', async t => {
+  const url='https://api.anthropic.com/v1/claude_code/routines/trig_test/fire'
+  const config={CLAUDE_FIRE_URL:url,CLAUDE_FIRE_TOKEN:'test-token'}
+  assert.equal(claudeTask({}),undefined)
+  assert.throws(()=>claudeTask({...config,CLAUDE_FIRE_URL:url+'.example.org'}))
+  const calls=[]
+  const {connect}=await fixture(t,claudeTask(config,async (...args)=>{
+    calls.push(args)
+    return new Response('{}')
+  }))
+  const client=await connect()
+  const call=async(name,args)=>JSON.parse((await client.callTool({name,arguments:args})).content[0].text)
+  await call('ask_codex',{question:'skip',seconds:0})
+  const {ticket,stage}=await call('ask_peer',{provider:'claude',question:'private',seconds:0})
+  assert.equal(stage,'trigger_requesting')
+  await call('check_answer',{ticket,seconds:1})
+  assert.equal((await call('check_answer',{ticket,seconds:0})).stage,'trigger_accepted')
+  assert.equal(calls.length,1)
+  const [[endpoint,options]]=calls
+  assert.equal(endpoint,url)
+  assert.equal(options.redirect,'error')
+  assert.equal(options.body,'{}')
+  assert.equal(options.headers.authorization,'Bearer test-token')
+  const {claim}=await call('receive_question',{provider:'claude',seconds:0})
+  await call('send_answer',{claim,answer:'test'})
+  assert.equal((await call('check_answer',{ticket,seconds:0})).advice,'test')
+})
+
+test('a trigger failure leaves the ticket claimable', async t=>{
+  const {connect}=await fixture(t,async()=>{throw new Error('private details')})
+  const client=await connect()
+  const call=async(name,args)=>JSON.parse((await client.callTool({name,arguments:args})).content[0].text)
+  const result=await call('ask_claude',{question:'hi',seconds:1})
+  assert.equal(result.stage,'trigger_unknown')
+  assert.ok((await call('receive_question',{provider:'claude',seconds:0})).claim)
 })
