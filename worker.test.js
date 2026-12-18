@@ -73,7 +73,7 @@ console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:'an
   t.after(() => caller.close())
   await Promise.all([caller.connect(a),relay(app.locals.room).connect(b)])
   await Promise.all(['claude','codex'].map(async name => {
-    const attachments=name==='codex'?[{name:'test.png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='}]:undefined
+    const attachments=name==='codex'?[{name:'test.png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAIAAAACUFjqAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAFElEQVQYlWNgEPyPDzGMSv/HDAMA9gtqQTyt610AAAAASUVORK5CYII='}]:undefined
     const res = await caller.callTool({name:'ask_'+name,arguments:{question:'Test?',attachments,seconds:8}})
     assert.equal(JSON.parse(res.content[0].text).advice,name+' advice')
   }))
