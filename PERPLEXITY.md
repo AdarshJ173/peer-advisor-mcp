@@ -5,7 +5,7 @@ Answers the `perplexity` inbox using the official Perplexity CLI in headless mod
 
 Railway service: this branch, a volume at `/data`, and variables `PEER_URL` (relay `/mcp` URL) and
 `PEER_SECRET` (reference the relay's). Optional: `PPLX_DEFAULT_MODEL`, `PPLX_DEFAULT_EFFORT`,
-`PPLX_DEVICE` (e.g. `cloud`), `PPLX_TIMEOUT` (default `4m`).
+`PPLX_DEVICE` (default `cloud`), `PPLX_TIMEOUT` (default `4m`).
 
 On first start the CLI is installed to the volume and `perplexity login --device-auth` prints a
 sign-in link in the service logs. Approve it once; the sign-in persists on the volume.

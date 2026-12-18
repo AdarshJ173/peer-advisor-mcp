@@ -20,7 +20,7 @@ export function classify(code) {
 export function buildArgs({ model, effort }, file, env = process.env) {
   const args = ['computer', 'exec', '--json', '--on-interaction', 'deny', '--incognito', '--no-project',
     '--no-save-assets', '--timeout', env.PPLX_TIMEOUT || '4m', '--output-last-message', file]
-  if (env.PPLX_DEVICE) args.push('--device', env.PPLX_DEVICE)
+  args.push('--device', env.PPLX_DEVICE || 'cloud')
   const m = model || env.PPLX_DEFAULT_MODEL
   const e = effort || env.PPLX_DEFAULT_EFFORT
   if (m) args.push('--model', m)
