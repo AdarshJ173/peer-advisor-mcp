@@ -1,3 +1,4 @@
+import {fileRoutes} from './files/routes.js'
 import { randomUUID } from 'node:crypto'
 import { discovery } from './discovery.js'
 import express from 'express'
@@ -12,6 +13,7 @@ export function createApp(origin, secret, wakeClaude, directory) {
   const authorize = auth(app, origin, secret, directory)
   app.get('/health', (_,res) => res.json({ ok: true }))
   discovery(app, origin)
+  fileRoutes(app,origin,authorize)
   app.use('/mcp', (req,res,next) => {
     if (req.headers.origin && req.headers.origin !== origin) return res.sendStatus(403)
     next()
