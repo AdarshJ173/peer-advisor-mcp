@@ -10,6 +10,17 @@
 <div class="right"><button id="theme" aria-label="Switch color theme" title="Switch color theme"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg></button><a href="https://github.com/AdarshJ173/peer-advisor-mcp">GitHub <span class="external" aria-hidden="true">→</span></a></div></div></header>
 <main id="main" class="wrap article"><div class="intro"><div class="label">MCP reference</div><h1>Tools and controls.</h1><p>Inspect the input fields and copy JSON arguments for each tool. Replace placeholders with the values returned by your client.</p></div>
 <nav class="jump"><a href="#advisor_status">advisor_status</a><a href="#ask_claude">ask_claude</a><a href="#ask_codex">ask_codex</a><a href="#ask_peer">ask_peer</a><a href="#check_answer">check_answer</a><a href="#read_attachment">read_attachment</a><a href="#publish_models">publish_models</a><a href="#list_models">list_models</a><a href="#receive_question">receive_question</a><a href="#send_answer">send_answer</a><a href="tools.json">JSON schemas <span class="external" aria-hidden="true">→</span></a></nav>
+<section id="files"><h2>Share files</h2><p><a href="https://peer-advisor-mcp-production.up.railway.app/files">Upload or download on the owner’s relay ↗</a>. Paste the file references into your question. Use your own relay’s /files page if self-hosting. Originals expire after 15 minutes unless a current ticket needs them. The limit is four files of up to 16 MiB each.</p>
+<p>Use the attachments array in a question or final answer. Images appear in compatible clients. Text, PDFs and Office files may include excerpts. Other files are available for download by ID.</p>
+<div class="box"><pre><code>{
+  &quot;question&quot;: &quot;Read this note&quot;,
+  &quot;attachments&quot;: [
+    {
+      &quot;name&quot;: &quot;hello.txt&quot;,
+      &quot;base64&quot;: &quot;SGVsbG8=&quot;
+    }
+  ]
+}</code></pre><button type="button" class="copy" data-label="Copy"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/></svg><span>Copy</span></button></div></section>
 <section id="controls"><h2>Choose model and reasoning effort</h2><p>Set <code>model</code> to an ID available to the signed-in Codex CLI. Omit it for the default. Try <code>low</code> for a quick check or <code>high</code> for a harder review. Not every model accepts every level. For Antigravity use ask_peer with provider antigravity. Effort max is available on supported Google models. Codex does not accept max. Claude’s channel ignores these parameters. Select the model and effort inside Claude Code.</p>
 <div class="box"><pre><code>{
   &quot;question&quot;: &quot;Challenge this design and suggest one test.&quot;,

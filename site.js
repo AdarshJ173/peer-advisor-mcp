@@ -8,7 +8,7 @@ const group = entries=>`<div class="group"><div class="tabs">${entries.map(([nam
 const questions = list => list.map(([q,a])=>`<details><summary>${q}</summary><p>${a}</p></details>`).join('')
 const hero = (label,h,body)=>`<div class="intro"><div class="label">${label}</div><h1>${h}</h1><p>${body}</p></div>`
 const head = (num,h)=>`<h2><span class="num">${num}</span>${h}</h2>`
-const host = `<p class="note">This endpoint belongs to one owner. For your own inbox, <a href="guide.html#host">deploy a relay</a> and replace the URL.</p>`
+const host = `<p><a href="${new URL("/files",url)}">Share or download files ↗</a></p><p class="note">This endpoint belongs to one owner. For your own inbox, <a href="guide.html#host">deploy a relay</a> and replace the URL.</p>`
 const links = ['Overview','Guide','Tools','FAQ','Clients']
 const home = `<div class="hero"><div><div class="label"><i></i> Open source · MIT license</div><h1>A second opinion<br>for <em>your agent.</em></h1><p>Connect Claude, Codex, ChatGPT and Gemini over MCP. Ask another cloud agent for advice without sending your entire conversation.</p>
 <div class="actions"><a class="primary" href="#connect">Get started ${arrow}</a><div class="copyurl"><code hidden>${url}</code>${button('Copy MCP URL')}</div></div></div>
@@ -73,6 +73,9 @@ ${box('agy login\nagy login --status\nagy models\nnode worker.js antigravity')}
 export function renderPages(tools,pages,write) {
 const content = [home,guide,`${hero('MCP reference','Tools and controls.','Inspect the input fields and copy JSON arguments for each tool. Replace placeholders with the values returned by your client.')}
 <nav class="jump">${tools.map(t=>`<a href="#${t.name}">${t.name}</a>`).join('')}<a href="tools.json">JSON schemas <span class="external" aria-hidden="true">→</span></a></nav>
+<section id="files"><h2>Share files</h2><p><a href="${new URL('/files',url)}">Upload or download on the owner’s relay ↗</a>. Paste the file references into your question. Use your own relay’s /files page if self-hosting. Originals expire after 15 minutes unless a current ticket needs them. The limit is four files of up to 16 MiB each.</p>
+<p>Use the attachments array in a question or final answer. Images appear in compatible clients. Text, PDFs and Office files may include excerpts. Other files are available for download by ID.</p>
+${box(JSON.stringify({question:'Read this note',attachments:[{name:'hello.txt',base64:'SGVsbG8='}]},null,2))}</section>
 <section id="controls"><h2>Choose model and reasoning effort</h2><p>Set <code>model</code> to an ID available to the signed-in Codex CLI. Omit it for the default. Try <code>low</code> for a quick check or <code>high</code> for a harder review. Not every model accepts every level. For Antigravity use ask_peer with provider antigravity. Effort max is available on supported Google models. Codex does not accept max. Claude’s channel ignores these parameters. Select the model and effort inside Claude Code.</p>
 ${box(JSON.stringify({question:'Challenge this design and suggest one test.',model:'YOUR_MODEL_ID',effort:'high',seconds:0},null,2))}
 <p>The optional seconds field controls how long this request waits. A ticket lasts five minutes. A response of <code>pending</code> includes the ticket, claim state and expiry. Failures are separate from advice. No response proves which model produced it.</p></section>${tools.map(detail).join('')}`,
