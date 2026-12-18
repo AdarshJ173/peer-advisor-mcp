@@ -7,7 +7,8 @@
     "start": "node host.js",
     "verify:codex": "node verify.js",
     "docs": "node build-docs.js",
-    "relay": "node cloud.js"
+    "relay": "node cloud.js",
+    "start:perplexity": "node pplx-host.js"
   },
   "keywords": [],
   "author": "",
