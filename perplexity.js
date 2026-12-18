@@ -57,3 +57,21 @@ export async function consultPerplexity(job, signal, report) {
     await rm(cwd, { recursive: true, force: true })
   }
 }
+
+// Parse `perplexity computer models --efforts` output into catalog entries.
+export function parseModels(text) {
+  const out = []
+  let kind = 'model'
+  for (const line of text.split('\n')) {
+    if (/^Modes\s*$/.test(line)) { kind = 'mode'; continue }
+    if (/^Models\s*$/.test(line)) { kind = 'model'; continue }
+    const effort = line.match(/^\s+efforts:\s*(.+)$/)
+    if (effort && out.length) {
+      out.at(-1).efforts = effort[1].split(',').map(e => e.replace(/\(.*\)/, '').trim()).filter(e => /^[a-z]{1,16}$/.test(e)).slice(0, 8)
+      continue
+    }
+    const m = line.match(/^  ([a-z0-9][a-z0-9._-]{0,99})\s{2,}(.+?)\s*$/)
+    if (m) out.push({ id: m[1], name: m[2].replace(/\s*\[.*?\]|\s*\(default\)/g, '').trim().slice(0, 100), kind, efforts: [] })
+  }
+  return out
+}

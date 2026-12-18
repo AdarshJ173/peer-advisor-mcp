@@ -9,7 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { heartbeat } from './progress.js'
-import { consultPerplexity, pplxEnv, bin } from './perplexity.js'
+import { consultPerplexity, pplxEnv, bin, parseModels } from './perplexity.js'
 
 const run = promisify(execFile)
 const { PEER_URL, PEER_SECRET: secret, PORT } = process.env
@@ -23,7 +23,7 @@ for (const [k, v] of Object.entries({ PPLX_HOME: root + '/pplx', XDG_DATA_HOME: 
   process.env[k] ||= v
 mkdirSync(process.env.PPLX_HOME, { recursive: true })
 
-let phase = 'installing', completed = 0, lastResult = ''
+let phase = 'installing', completed = 0, lastResult = '', catalog = []
 const app = express()
 app.get('/health', (_, res) => res.json({ ok: true }))
 app.get('/status', (_, res) => res.json({ phase, completed, lastResult }))
@@ -62,6 +62,7 @@ async function poll() {
     try {
       await client.connect(new StreamableHTTPClientTransport(endpoint, {
         requestInit: { redirect: 'error', headers: { Authorization: 'Bearer ' + secret } } }))
+      if (catalog.length) await call('publish_models', { provider, models: catalog }).catch(err => console.error('publish:', err.message))
       for (;;) {
         phase = 'listening'
         const job = await call('receive_question', { provider, seconds: 25 })
@@ -92,6 +93,8 @@ for (;;) {
   try {
     const { stdout } = await run(bin(), ['computer', 'models', '--efforts'], { env: pplxEnv(), timeout: 30000 })
     console.log('Available models:\n' + stdout)
+    catalog = parseModels(stdout)
+    console.log('Parsed ' + catalog.length + ' models and modes for list_models')
   } catch (err) { console.error('models:', String(err.stderr || err.message).slice(-500)) }
   await poll()
 }
