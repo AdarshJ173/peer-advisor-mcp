@@ -46,15 +46,16 @@ export async function storeFile(room,filename,data){
   const magic=data.subarray(0,12).toString('hex')
   const image=/^(89504e470d0a1a0a|ffd8ff|47494638|52494646........57454250|49492a00|4d4d002a|........6674797061766966)/.test(magic)
   const pdf=magic.startsWith('255044462d')
-  if(image||pdf){
+  const office=magic.startsWith('504b0304') && /\.(docx|xlsx|pptx)$/i.test(filename)
+  if(image||pdf||office){
     parsing++
-    try{Object.assign(f,await preview(data,pdf?'pdf':'image'))}finally{parsing--}
+    try{Object.assign(f,await preview(data,pdf?'pdf':office?'office':'image'))}finally{parsing--}
   }else if(!data.includes(0)&&isUtf8(data)){
     const text=data.subarray(0,64004).toString()
     f.text=text.slice(0,16000)
     f.truncated=text.length>16000
   }
-  meta.preview=f.image?'image':f.text?(pdf?'pdf-text':'text'):'original-only'
+  meta.preview=f.image?'image':f.text?(pdf?'pdf-text':office?'office-text':'text'):'original-only'
   if(f.truncated)meta.truncated=true
   return f
 }
@@ -63,6 +64,13 @@ export const fileInfo=describe
 export async function prepare(room,input,key){
   // Existing clients can paste the upload page's marker in the question.
   const markers=key==='question'?[...input[key].matchAll(/\[file:([a-f\d-]{36})\]/gi)].map(m=>({id:m[1]})):[]
+  if(key==='question' && input.question.includes('[file64:')){
+    input[key]=input[key].replace(/\[file64:([a-zA-Z0-9._-]{1,100}):([a-zA-Z0-9+/=]+)\]/g,(_,name,base64)=>{
+      markers.push({name,base64})
+      return '[attached file]'
+    })
+    if(input[key].includes('[file64:'))throw new Error('Malformed inline attachment.')
+  }
   const refs=[...(input.attachments||[]),...markers]
   if(!refs.length)return input
   if(refs.length>4)throw new Error('Attach at most four files.')

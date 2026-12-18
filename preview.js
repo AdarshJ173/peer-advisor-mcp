@@ -2,7 +2,10 @@
 import {readFileSync} from 'node:fs'
 const data=readFileSync(0)
 let result={}
-if(process.argv[2]==='pdf'){
+if(process.argv[2]==='office'){
+  const {office}=await import('./office.js')
+  result=await office(data)
+}else if(process.argv[2]==='pdf'){
   const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs')
   const pdf=await getDocument({data:new Uint8Array(data),verbosity:0,isEvalSupported:false,
     useSystemFonts:false,disableFontFace:true,disableAutoFetch:true}).promise

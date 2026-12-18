@@ -37,7 +37,13 @@ test('cloud workers over HTTPS with simulated model responses', {timeout:20000},
   writeFileSync(join(dir,'codex'),`#!/usr/bin/env node
 if (process.env.PEER_SECRET) process.exit(1)
 if (process.argv[2] === 'login') console.log('Logged in using ChatGPT')
-else require('fs').writeFileSync(process.argv[process.argv.indexOf('-o')+1], 'codex advice')
+else {
+  const args=process.argv
+  const file=args[args.indexOf('--image')+1]
+  const bytes=require('fs').readFileSync(file)
+  if(!args.includes('--image')||bytes[0]!==255||bytes[1]!==216)process.exit(1)
+  require('fs').writeFileSync(args[args.indexOf('-o')+1], 'codex advice')
+}
 `,{mode:0o700})
   writeFileSync(join(dir,'agy'),`#!/usr/bin/env node
 const args = process.argv.slice(2)
@@ -67,7 +73,8 @@ console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:'an
   t.after(() => caller.close())
   await Promise.all([caller.connect(a),relay(app.locals.room).connect(b)])
   await Promise.all(['claude','codex'].map(async name => {
-    const res = await caller.callTool({name:'ask_'+name,arguments:{question:'Test?',seconds:8}})
+    const attachments=name==='codex'?[{name:'test.png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='}]:undefined
+    const res = await caller.callTool({name:'ask_'+name,arguments:{question:'Test?',attachments,seconds:8}})
     assert.equal(JSON.parse(res.content[0].text).advice,name+' advice')
   }))
   const reply = await caller.callTool({name:'ask_peer',arguments:{provider:'antigravity',question:'Test?',model:'example',effort:'max',seconds:8}})

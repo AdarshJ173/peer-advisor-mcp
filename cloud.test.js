@@ -1,3 +1,4 @@
+import {codexWorkerToken} from './worker-token.js'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -5,7 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { randomBytes, createHash } from 'node:crypto'
+import { randomBytes, createHash, randomUUID } from 'node:crypto'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createApp } from './app.js'
@@ -334,4 +335,84 @@ test('receivers publish model catalogs that callers can list', async () => {
   const listed = await call('list_models',{provider:'perplexity'})
   assert.equal(listed.providers[0].models[0].id,'pplx_asi_gemini_neon')
   await client.close()
+})
+
+test('binary questions and replies, auth boundaries and byte exact chunk reads',async t=>{
+  const {origin,secret,connect}=await fixture(t)
+  const caller=await connect(),advisor=await connect()
+  const call=async(c,name,args)=>{
+    const r=await c.callTool({name,arguments:args})
+    assert.ok(!r.isError,r.content[0].text)
+    return JSON.parse(r.content[0].text)
+  }
+  const headers={Authorization:'Bearer '+secret,'Content-Type':'application/octet-stream','X-File-Name':encodeURIComponent('नमस्ते.bin')}
+  const body=randomBytes(700000)
+  const upload=options=>fetch(origin+'/files',{method:'POST',body,headers:options})
+  assert.equal((await upload({})).status,401)
+  assert.equal((await upload({...headers,Origin:'https://wrong.example'})).status,403)
+  assert.equal((await upload({...headers,'X-File-Name':'..%2Fx'})).status,400)
+  const res=await upload(headers)
+  assert.equal(res.status,201)
+  const meta=await res.json()
+  assert.equal(meta.sha256,createHash('sha256').update(body).digest('hex'))
+  const url=origin+'/files/'+meta.id
+  assert.equal((await fetch(url)).status,401)
+  assert.equal((await fetch(url,{headers:{Authorization:'Bearer '+codexWorkerToken(secret)}})).status,403)
+  const file=await fetch(url,{headers})
+  assert.match(file.headers.get('content-disposition'),/^attachment;/)
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()),body)
+  const {ticket}=await call(caller,'ask_peer',{provider:'custom',question:'Read [file:'+meta.id+']',seconds:0})
+  const job=await call(advisor,'receive_question',{provider:'custom',seconds:0})
+  assert.equal(job.attachments[0].id,meta.id)
+  const parts=[]
+  let offset=0
+  do{
+    const part=await call(advisor,'read_attachment',{id:meta.id,offset,length:150001})
+    parts.push(Buffer.from(part.base64,'base64'))
+    offset=part.nextOffset
+  }while(offset!==null)
+  assert.deepEqual(Buffer.concat(parts),body)
+  const args={claim:job.claim,attachments:[{name:'answer.txt',base64:'Zm9v'}]}
+  assert.ok((await advisor.callTool({name:'send_answer',arguments:{...args,progress:'starting'}})).isError)
+  await call(advisor,'send_answer',{...args,answer:'Here'})
+  const reply=await call(caller,'check_answer',{ticket,seconds:0})
+  assert.match(reply.advice,/foo/)
+  assert.equal((await call(caller,'read_attachment',{id:reply.attachments[0].id})).base64,'Zm9v')
+  for(const attachment of [{name:'bad',base64:'!!'},{id:randomUUID()},{name:'x',url:'https://example.org'}]){
+    const bad=await caller.callTool({name:'ask_codex',arguments:{attachments:[attachment],question:'x',seconds:0}})
+    assert.ok(bad.isError)
+  }
+})
+
+test('native MCP image previews and original isolation',async t=>{
+  const {connect}=await fixture(t)
+  const client=await connect()
+  const {default:sharp}=await import('sharp')
+  const image=await sharp({create:{width:64,height:32,channels:3,background:'#ab41ff'}}).png().toBuffer()
+  const call=(name,args)=>client.callTool({name,arguments:args})
+  const ask=await call('ask_claude',{question:'Color?',seconds:0,attachments:[{name:'sample.png',base64:image.toString('base64')}]})
+  const job=await call('receive_question',{provider:'claude',seconds:0})
+  const {claim,attachments}=JSON.parse(job.content[0].text)
+  assert.equal(job.content[1]?.type,'image')
+  assert.equal(job.content[1].mimeType,'image/jpeg')
+  const {lookupFile}=await import('./attachments.js')
+  assert.throws(()=>lookupFile('other',attachments[0].id))
+  await call('send_answer',{claim,answer:'image',attachments:[{id:attachments[0].id}]})
+  const response=await call('check_answer',{ticket:JSON.parse(ask.content[0].text).ticket,seconds:0})
+  assert.deepEqual(response.content[1],job.content[1])
+})
+
+test('small inline markers, Office previews, unreadable binary and expiry',async()=>{
+  const {prepare,lookupFile,readFilePart}=await import('./attachments.js')
+  const room=randomUUID()
+  const doc='UEsDBBQAAAAIAK+gkl3wnwb3HgAAACEAAAARAAAAd29yZC9kb2N1bWVudC54bWyzKbcqsLMptyqx80jNyclXKM8vykmx0QcJgMgCOwBQSwECFAMUAAAACACvoJJd8J8G9x4AAAAhAAAAEQAAAAAAAAAAAAAAgAEAAAAAd29yZC9kb2N1bWVudC54bWxQSwUGAAAAAAEAAQA/AAAATQAAAAAA'
+  const job=await prepare(room,{question:'Read [file64:sample.docx:'+doc+']',
+    attachments:[{name:'x.bin',base64:'AAEC'}]},'question')
+  assert.match(job.question,/Hello world/)
+  assert.ok(!job.question.includes(doc))
+  assert.equal(job.attachments[0].preview,'original-only')
+  assert.equal(job.attachments[1].preview,'office-text')
+  const {id}=job.attachments[1]
+  lookupFile(room,id).until=0
+  assert.throws(()=>readFilePart(room,{id,offset:0,length:10}),/expired/)
 })
