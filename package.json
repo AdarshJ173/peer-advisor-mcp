@@ -6,7 +6,8 @@
     "test": "node --test",
     "start": "node cloud.js",
     "verify:codex": "node verify.js",
-    "docs": "node build-docs.js"
+    "docs": "node build-docs.js",
+    "start:perplexity": "node pplx-host.js"
   },
   "keywords": [],
   "author": "",

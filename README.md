@@ -93,3 +93,7 @@ Workers send a signal roughly every 10 seconds during a job. Check secondsSinceH
 Keep provider logins in each vendor’s original client. Do not share accounts, pool allowances, bypass usage controls, or resell consumer subscription access. Follow [OpenAI authentication guidance](https://developers.openai.com/codex/auth/), [Claude Code terms](https://code.claude.com/docs/en/legal-and-compliance) and [Google Antigravity terms](https://antigravity.google/terms). Use authorized developer products for commercial service to other users. No integration guarantees account standing.
 
 The relay processes the question and answer in memory. Providers and hosting infrastructure may retain separate records. Workers report status labels without forwarding internal reasoning or raw CLI diagnostics. The public source reveals the implementation. Keep credentials, private business logic and sensitive user content outside the repository and out of submitted prompts.
+
+## Perplexity models (Gemini 4 Neon, GPT, Claude, Grok and more)
+
+The Perplexity worker (`node pplx-host.js`, see [PERPLEXITY.md](PERPLEXITY.md)) answers the `perplexity` inbox with the official Perplexity CLI. It publishes every model on your plan. Call `list_models` with provider `perplexity`, then `ask_peer` with provider `perplexity`, `model` set to an id such as `pplx_asi_gemini_neon`, and an optional `effort`. Runs use Perplexity Computer credits.

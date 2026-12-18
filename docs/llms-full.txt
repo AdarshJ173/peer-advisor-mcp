@@ -158,6 +158,20 @@ Use the ticket from a pending response. A pending result shows stage, secondsSin
 Example: {"ticket":"<ticket from ask_codex or ask_claude>","seconds":20}
 Schema: {"type":"object","properties":{"ticket":{"type":"string","format":"uuid","pattern":"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"},"seconds":{"default":20,"type":"integer","minimum":0,"maximum":25}},"required":["ticket"],"$schema":"http://json-schema.org/draft-07/schema#"}
 
+## publish_models
+
+Advisor only. A worker publishes the model ids, names and efforts its inbox accepts.
+
+Example: {"provider":"perplexity","models":[{"id":"pplx_asi_gemini_neon","name":"Gemini 4 Neon","efforts":["low","medium","high"]}]}
+Schema: {"type":"object","properties":{"provider":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,47}$","description":"Inbox name, e.g. chatgpt, codex, claude, gemini, antigravity or another agreed label. Requires an active receiver."},"models":{"minItems":1,"maxItems":100,"type":"array","items":{"type":"object","properties":{"id":{"type":"string","pattern":"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$"},"name":{"type":"string","minLength":1,"maxLength":100},"kind":{"default":"model","type":"string","enum":["model","mode"]},"efforts":{"default":[],"maxItems":8,"type":"array","items":{"type":"string","pattern":"^[a-z]{1,16}$"}}},"required":["id","name"]}}},"required":["provider","models"],"$schema":"http://json-schema.org/draft-07/schema#"}
+
+## list_models
+
+Returns the models and efforts that receivers published, such as every Perplexity model on the owner plan. Pass an id as model to ask_peer with the same provider.
+
+Example: {"provider":"perplexity"}
+Schema: {"type":"object","properties":{"provider":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,47}$","description":"Inbox name, e.g. chatgpt, codex, claude, gemini, antigravity or another agreed label. Requires an active receiver."}},"$schema":"http://json-schema.org/draft-07/schema#"}
+
 ## receive_question
 
 Only use in a dedicated advisor session. Returns idle or a claim and the question. A claim reserves the question until the ticket expires. There is no automatic reassignment.
