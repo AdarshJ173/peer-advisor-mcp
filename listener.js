@@ -35,7 +35,9 @@ export function createListener(endpoint, secret) {
       async function call(name,args) {
         const reply=await client.callTool({name,arguments:args},undefined,{signal,timeout:40000})
         if (reply.isError) throw new Error('Relay call failed')
-        return JSON.parse(reply.content[0].text)
+        const result=JSON.parse(reply.content[0].text)
+        if(name==='receive_question')result.images=reply.content.filter(c=>c.type==='image'&&c.mimeType==='image/jpeg').map(c=>c.data)
+        return result
       }
       try {
         phase='connecting'

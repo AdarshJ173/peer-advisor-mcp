@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { mkdtemp, rm, readFile } from 'node:fs/promises'
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -8,7 +8,7 @@ const run = promisify(execFile)
 const allowed = ['HOME','USER','PATH','LANG','TMPDIR','CODEX_HOME','XDG_RUNTIME_DIR',
   'HTTPS_PROXY','HTTP_PROXY','NO_PROXY','SSL_CERT_FILE','NODE_EXTRA_CA_CERTS']
 
-export async function consult({ question, model, effort }, signal, report) {
+export async function consult({ question, model, effort, images=[] }, signal, report) {
   const cwd = await mkdtemp(join(tmpdir(), 'peer-'))
   const env = Object.fromEntries(allowed.filter(k => process.env[k]).map(k => [k, process.env[k]]))
   const opts = { cwd, env, signal, timeout: 5000, maxBuffer: 1024 * 1024 }
@@ -21,6 +21,11 @@ export async function consult({ question, model, effort }, signal, report) {
       '--sandbox', 'read-only', '--disable', 'shell_tool', '--disable', 'hooks',
       '-c', 'web_search="disabled"', '-c', 'forced_login_method="chatgpt"',
       '-c', 'approval_policy="never"', '--disable', 'apps', '--disable', 'plugins', '--disable', 'remote_plugin', '-o', file]
+    for(const [i,image] of images.entries()){
+      const path=join(cwd,'attachment-'+i+'.jpg')
+      await writeFile(path,Buffer.from(image,'base64'),{mode:0o600})
+      args.push('--image',path)
+    }
     if (model) args.push('--model', model)
     if (effort) args.push('-c', 'model_reasoning_effort="' + effort + '"')
     const pending = run('codex', [...args, '-'], { ...opts, timeout: 150000 })
@@ -45,7 +50,6 @@ export async function consult({ question, model, effort }, signal, report) {
     return text
   } catch (err) {
     signal?.throwIfAborted()
-    console.error('codex consult failed:', err.code ?? '', err.killed ? 'killed' : '', String(err.stderr || '').slice(-1000), String(err.stdout || err.message).slice(-2000))
     if (err.code === 'ENOENT' && err.path === 'codex') throw new Error('Install the Codex CLI and check PATH.')
     if (err.message === 'auth' || /401 Unauthorized|sign in again|not logged in/i.test(err.stderr))
       throw new Error('Run codex login with ChatGPT in a terminal and retry.')
