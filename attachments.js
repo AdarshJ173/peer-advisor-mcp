@@ -5,6 +5,11 @@ import {fileURLToPath} from 'node:url'
 import {z} from 'zod'
 
 const files=new Map()
+let journal
+export function persistFiles(store){
+  files.clear()
+  journal=store.bind('files',files)
+}
 const MiB=1024*1024
 const ttl=15*60*1000
 const name=z.string().max(160).min(1).regex(/^[^\x00-\x1f\x7f/\\\u202a-\u202e\u2066-\u2069]+$/u)
@@ -36,6 +41,10 @@ export async function storeFile(room,filename,data){
   filename=name.parse(filename)
   if(!data.length||data.length>16*MiB)throw new Error('Files must be between 1 byte and 16 MiB.')
   sweep()
+  if(journal){
+    const own=[...files.values()].filter(f=>f.room===room)
+    if(own.length>=24 || own.reduce((n,f)=>n+f.data.length,data.length)>32*MiB)throw Error('Workspace attachment limit.')
+  }
   let bytes=data.length
   for(const f of files.values())bytes+=f.data.length
   if(files.size>=128 || bytes>64*MiB || parsing>=2)throw new Error('Attachment capacity reached. Try again later.')
@@ -57,6 +66,8 @@ export async function storeFile(room,filename,data){
   }
   meta.preview=f.image?'image':f.text?(pdf?'pdf-text':office?'office-text':'text'):'original-only'
   if(f.truncated)meta.truncated=true
+  if(files.get(id)!==f)throw Error('Upload cancelled.')
+  try{journal?.set(id,f)}catch(error){files.delete(id);throw error}
   return f
 }
 const describe=f=>({...f.meta,expiresAt:new Date(f.until).toISOString()})
@@ -83,7 +94,10 @@ export async function prepare(room,input,key){
   }
   const notes=[]
   for(const f of items){
-    f.until=Math.max(f.until,Date.now()+310000)
+    if(f.until<Date.now()+310000){
+      f.until=Date.now()+310000
+      journal?.set(f.meta.id,f)
+    }
     const label=JSON.stringify(f.meta.name)
     notes.push(f.text ? label+(f.truncated?' (excerpt)':'')+' '+JSON.stringify(f.text) :
       label+(f.image?' (image preview attached if supported by client)':' (original only, no readable preview)'))
@@ -107,5 +121,5 @@ export function readFilePart(room,{id,offset,length}){
 }
 
 export function forgetFiles(room){
-  for(const [id,f] of files) if(f.room===room) files.delete(id)
+  for(const [id,f] of files) if(f.room===room){journal?.delete(id);files.delete(id)}
 }
