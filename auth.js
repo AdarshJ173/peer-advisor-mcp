@@ -53,6 +53,10 @@ export function auth(app, origin, secret, directory, hosted) {
     return { token_type: 'Bearer', access_token: token, refresh_token: refresh, expires_in: 3600, scope: 'peer' }
   }
   const matches = key => typeof key === 'string' && timingSafeEqual(hash(key),hash(secret))
+  async function ensureActive(tenant) {
+    if(hosted && (!tenant || !await hosted.accounts.active(tenant.id,tenant.generation)))
+      throw new InvalidGrantError('Workspace access revoked')
+  }
   const provider = {
     clientsStore: {
       getClient: async id => get('client:'+id),
@@ -85,12 +89,14 @@ export function auth(app, origin, secret, directory, hosted) {
       const grant = verify(client, 'code:'+code, target)
       if (redirect !== grant.redirectUri) throw new InvalidGrantError('Redirect mismatch')
       records.delete('code:'+code)
+      await ensureActive(grant.tenant)
       return issue(grant.clientId, redirect === terminalUri, grant.tenant)
     },
     async exchangeRefreshToken(client, token, scopes, target) {
       const grant = verify(client, 'refresh:'+token, target)
       if (scopes?.some(scope => scope !== 'peer')) throw new InvalidGrantError('Invalid scope')
       records.delete('refresh:'+token)
+      await ensureActive(grant.extra?.tenant)
       return issue(grant.clientId,false,grant.extra?.tenant)
     },
     async verifyAccessToken(token) {
@@ -134,7 +140,7 @@ export function auth(app, origin, secret, directory, hosted) {
     if (!grant) return expired(res)
     if (hosted) {
       const user = await hosted.user(req)
-      if (!user || get(key)!==grant) return expired(res)
+      if (!user || user.id!==grant.consentOwner || get(key)!==grant) return expired(res)
       grant.tenant={id:user.id,generation:user.generation}
     } else if (!matches(req.body.secret)) return approval(res.status(403),grant,true)
     records.delete('tab:'+grant.tab)
