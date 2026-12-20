@@ -22,6 +22,9 @@ export async function accounts(db, secret, origin) {
     CREATE TABLE IF NOT EXISTS peers(
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), identity text UNIQUE NOT NULL,
       generation uuid NOT NULL DEFAULT gen_random_uuid(), task bytea);
+    CREATE TABLE IF NOT EXISTS peer_preferences(
+      owner uuid REFERENCES peers ON DELETE CASCADE NOT NULL, inbox text NOT NULL,
+      model text, effort text, PRIMARY KEY(owner,inbox));
     CREATE TABLE IF NOT EXISTS peer_sessions(
       digest text PRIMARY KEY, owner uuid REFERENCES peers ON DELETE CASCADE NOT NULL,
       expiry timestamptz NOT NULL);
@@ -55,6 +58,17 @@ export async function accounts(db, secret, origin) {
     async wake(id) {
       const p=await one('SELECT task FROM peers WHERE id=$1',id)
       return p?.task ? claudeTask(open(id,p.task))() : {trigger:'unconfigured'}
+    },
+    preferences: async id=>(await db.query('SELECT inbox,model,effort FROM peer_preferences WHERE owner=$1 ORDER BY inbox',[id])).rows,
+    preference: (id,inbox)=>one('SELECT model,effort FROM peer_preferences WHERE owner=$1 AND inbox=$2',id,inbox),
+    async prefer(id,inbox,model,effort) {
+      if (![inbox,model,effort].every(s=>typeof s==='string') ||
+        !/^[a-z][a-z0-9-]{0,47}$/.test(inbox) ||
+        (model && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(model)) ||
+        !['','none','minimal','low','medium','high','xhigh'].includes(effort)) throw Error('Invalid preference')
+      if (!model && !effort)return one('DELETE FROM peer_preferences WHERE owner=$1 AND inbox=$2',id,inbox)
+      await one(`INSERT INTO peer_preferences VALUES($1,$2,$3,$4)
+        ON CONFLICT(owner,inbox) DO UPDATE SET model=excluded.model,effort=excluded.effort`,id,inbox,model||null,effort||null)
     },
     async issue(id,inbox) {
       if(!/^[a-z][a-z0-9-]{0,47}$/.test(inbox)) throw Error('Invalid inbox')
