@@ -12,7 +12,7 @@ const cookie=(req,name)=>req.get('cookie')?.split(/; */).find(s=>s.startsWith(na
 export function login(app,origin,accounts,env,request=fetch) {
   const pending=new Map()
   const enabled=Object.keys(providers).filter(p=>env[p.toUpperCase()+'_ID'] && env[p.toUpperCase()+'_SECRET'])
-  if (!enabled.length) throw Error('Configure an identity provider')
+  if (!enabled.length && env.PUBLIC_SIGNUP==='yes') throw Error('Configure an identity provider')
   const members=new Set((env.BETA_SUBJECTS||'').split(',').map(s=>s.trim()).filter(Boolean))
   if(!members.size && env.PUBLIC_SIGNUP!=='yes') throw Error('Set BETA_SUBJECTS first')
   for(const p of enabled) {
