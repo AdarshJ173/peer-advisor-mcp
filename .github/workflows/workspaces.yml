@@ -32,3 +32,16 @@ jobs:
       - run: npm ci --prefix hosted --ignore-scripts
       - run: npm audit --prefix hosted --omit=dev --audit-level=high
       - run: npm test
+      - name: Boot hosted service with disposable credentials
+        run: |
+          export HOSTED_DIR=$(mktemp -d)
+          export HOSTED_KEY=$(openssl rand -hex 32)
+          export DATABASE_URL="$TEST_DATABASE_URL"
+          export PUBLIC_URL=https://beta.example.org
+          export GITHUB_ID=fixture GITHUB_SECRET=fixture BETA_SUBJECTS=github:1
+          node hosted/server.js &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:3000/ready
+          curl -fsS http://127.0.0.1:3000/account | grep -q 'Continue with GitHub'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/mcp)" = 401
