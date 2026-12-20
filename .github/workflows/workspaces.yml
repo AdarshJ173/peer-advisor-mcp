@@ -21,10 +21,12 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with: {persist-credentials: false}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with: {node-version: 24}
       - run: npm ci
-      - run: if test -f hosted/package.json; then npm install --prefix hosted; fi
+      - run: npm install --prefix hosted --ignore-scripts
+      - run: node -e "console.log('Resolved dependencies',JSON.stringify(require('./hosted/package-lock.json')))"
+      - run: npm audit --prefix hosted --omit=dev --audit-level=high
       - run: npm test
