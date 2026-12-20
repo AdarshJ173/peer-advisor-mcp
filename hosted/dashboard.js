@@ -18,6 +18,7 @@ export function dashboard(app,origin,accounts,env,request) {
   async function consent(res,grant) {
     const me=await user(res.req)
     if(!me)return page(res,'Sign in to connect',links(grant.tab))
+    grant.consentOwner=me.id
     page(res,'Review access',`<p>Grant <strong>${esc(new URL(grant.redirectUri).origin)}</strong> access to workspace <code>${me.id}</code>?</p>
       <p>This app can read files, claim questions, send answers and use connected advisors. This may consume your plan. Approve only an app you trust.</p>
       <form method="post" action="/approve"><input type="hidden" name="key" value="${grant.key}"><button>Approve access</button></form>
