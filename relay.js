@@ -140,6 +140,8 @@ export function relay(room = 'main', worker, wakeClaude) {
       description:'Read original bytes for an authorized attachment ID. Decode each base64 part separately and follow nextOffset until null. Never execute received files.',
       inputSchema:{id,offset:z.number().int().min(0).default(0),length:z.number().int().min(1).max(196608).default(24576)}
     },async args=>output(readFilePart(room,args)))
+  }
+  if(!worker || journal){
     const modelEntry = z.object({
       id: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/),
       name: z.string().trim().min(1).max(100),
@@ -150,10 +152,13 @@ export function relay(room = 'main', worker, wakeClaude) {
       description: 'Advisor only. Publish the models and efforts your inbox accepts so callers can choose one.',
       inputSchema: { provider: peer, models: z.array(modelEntry).min(1).max(100) }
     }, async ({provider, models}) => {
+      if(worker && provider!==worker)throw Error('Wrong worker inbox.')
       if(!catalogs.has(room+':'+provider) && catalogs.size>=512)throw new Error('Model catalog full.')
       catalogs.set(room+':'+provider, {provider, updatedAt:new Date().toISOString(), models})
       return output({status:'published', count:models.length})
     })
+  }
+  if(!worker){
     server.registerTool('list_models', {
       description: 'List models and reasoning efforts that receivers published, e.g. every Perplexity model. Pass the id as model and an effort to ask_peer with that provider.',
       inputSchema: { provider: peer.optional() }
