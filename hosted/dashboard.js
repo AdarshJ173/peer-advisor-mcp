@@ -1,3 +1,4 @@
+import {storeFile,lookupFile} from '../attachments.js'
 import express from 'express'
 import {login} from './login.js'
 import {workspaceStatus,forgetWorkspace} from '../relay.js'
@@ -7,7 +8,7 @@ const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 function page(res,title,body) {
   res.type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${title} · Peer Advisor</title><link rel="stylesheet" href="/account.css">
+  <script defer src="/account.js"></script><title>${title} · Peer Advisor</title><link rel="stylesheet" href="/account.css">
   <main><header>Peer Advisor &nbsp; / &nbsp; Cloud beta</header><h1>${title}</h1>${body}</main></html>`)
 }
 const action=(url,label,fields='')=>`<form method="post" action="/account/${url}">${fields}<button>${label}</button></form>`
@@ -22,6 +23,7 @@ export function dashboard(app,origin,accounts,env,request) {
       <form method="post" action="/approve"><input type="hidden" name="key" value="${grant.key}"><button>Approve access</button></form>
       <a href="/account">Cancel</a>`)
   }
+  app.get('/account.js',(_,res)=>res.sendFile('account.js',{root:import.meta.dirname}))
   app.get('/account.css',(_,res)=>res.sendFile('account.css',{root:import.meta.dirname}))
   app.use('/account',express.urlencoded({extended:false,limit:'8kb'}),async(req,res,next)=>{
     if(req.method!=='GET' && req.get('origin')!==origin)return res.sendStatus(403)
@@ -33,6 +35,7 @@ export function dashboard(app,origin,accounts,env,request) {
   app.get('/account',async(req,res)=>{
     const {id,configured}=req.me
     const workers=await accounts.list(id)
+    const prefs=await accounts.preferences(id)
     const status=workspaceStatus(id)
     const rows=Object.entries(status).map(([name,v])=>`<tr><th>${esc(name)}</th><td>${v.polledWithin45s?'Recent poll':'Quiet'}</td><td>${v.waiting}</td><td>${v.claimed}</td></tr>`).join('')
     page(res,'Your workspace',`<small>${id}</small>
@@ -47,11 +50,25 @@ export function dashboard(app,origin,accounts,env,request) {
       <section><h2>Claude cloud task</h2><p>${configured?'Trigger saved':'No trigger configured'}. Attach this workspace’s MCP connector to your task first.</p>
       ${configured?action('clear','Remove trigger'):''}
       ${action('task','Save trigger','<label>Anthropic routine fire URL<input required type="url" name="url"></label><label>Routine token<input required name="token" type="password" autocomplete="off"></label>')}</section>
+      <section><h2>Model defaults</h2><p>Explicit requests take priority. A receiver may have its own limits. Send blank values to clear a preference.</p>
+      ${prefs.map(p=>`<p><strong>${esc(p.inbox)}</strong> · ${esc(p.model||'automatic')} · ${esc(p.effort||'default')}</p>`).join('')}
+      ${action('preferences','Save defaults','<label>Inbox<input required name="inbox" maxlength="48"></label><label>Model ID<input name="model" maxlength="100"></label><label>Effort<select name="effort"><option value="">Automatic</option><option>none</option><option>minimal</option><option>low</option><option>medium</option><option>high</option><option>xhigh</option></select></label>')}</section>
+      <section><h2>Temporary files</h2><p>Choose a file up to 16 MiB. Paste the returned marker into a question within 15 minutes.</p>
+      <input id="file" type="file" aria-label="File to share"><button type="button" id="upload">Upload to workspace</button><output aria-live="polite"></output></section>
       <section><h2>Privacy</h2><a href="/account/export">Export settings and activity counts</a>
       ${action('logout','Sign out')}${action('revoke','Disconnect all apps and workers and clear trigger')}
       ${action('delete','Delete workspace','<label>Type DELETE to remove this workspace<input required pattern="DELETE" name="confirm"></label>')}</section>`)
   })
-  app.get('/account/export',async(req,res)=>res.attachment('peer.json').json({...req.me,generation:undefined,workers:await accounts.list(req.me.id),activity:workspaceStatus(req.me.id)}))
+  app.get('/account/export',async(req,res)=>res.attachment('peer.json').json({...req.me,generation:undefined,preferences:await accounts.preferences(req.me.id),workers:await accounts.list(req.me.id),activity:workspaceStatus(req.me.id)}))
+  app.post('/account/upload',express.raw({type:'application/octet-stream',limit:'16mb',inflate:false}),async(req,res)=>{
+    if(!Buffer.isBuffer(req.body))return res.sendStatus(400)
+    const f=await storeFile(req.me.id,decodeURIComponent(req.get('X-File-Name')||''),req.body)
+    res.json({id:f.meta.id})
+  })
+  app.get('/account/file/:id',(req,res)=>{
+    const file=lookupFile(req.me.id,req.params.id)
+    res.attachment(file.meta.name).type('application/octet-stream').send(file.data)
+  })
   app.post('/account/:op',async(req,res)=>{
     const {id}=req.me
     const {inbox,url,token,confirm}=req.body||{}
@@ -61,6 +78,7 @@ export function dashboard(app,origin,accounts,env,request) {
         const key=await accounts.issue(id,inbox)
         return page(res,'Save this worker key',`<p>Shown once. Store it in your receiver’s private environment. Never paste it into a chat.</p><code>${key}</code><p><a href="/account">Done</a></p>`)
       }
+      case 'preferences':await accounts.prefer(id,inbox,req.body.model,req.body.effort);break
       case 'disable': await accounts.disable(id,inbox);break
       case 'task':
         if(typeof url!=='string'||typeof token!=='string')return res.sendStatus(400)
