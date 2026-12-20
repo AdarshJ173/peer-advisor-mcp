@@ -1,0 +1,49 @@
+name: Workspaces
+on:
+  push:
+    branches: [feature/hosted-workspaces]
+  pull_request:
+    branches: [main]
+concurrency:
+  group: workspaces-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 3s --health-timeout 3s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v6
+        with: {node-version: 24}
+      - run: npm ci
+      - run: npm ci --prefix hosted --ignore-scripts
+      - run: npm audit --prefix hosted --omit=dev --audit-level=high
+      - run: npm test
+      - name: Boot hosted service with disposable credentials
+        run: |
+          export HOSTED_DIR=$(mktemp -d)
+          export HOSTED_KEY=$(openssl rand -hex 32)
+          export DATABASE_URL="$TEST_DATABASE_URL"
+          export PUBLIC_URL=https://beta.example.org
+          export GITHUB_ID=fixture GITHUB_SECRET=fixture BETA_SUBJECTS=github:1
+          node hosted/server.js &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl -fsS -o /dev/null --retry 8 --retry-connrefused http://127.0.0.1:3000/ready
+          echo 'Checking hosted sign-in'
+          curl -fsS http://127.0.0.1:3000/account | grep 'Continue with GitHub'
+          echo 'Checking MCP authentication'
+          test "$(curl -X POST -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/mcp)" = 401
