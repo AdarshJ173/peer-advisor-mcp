@@ -6,6 +6,16 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 
 const jobs = new Map()
+let journal
+export function persistJobs(store) {
+  jobs.clear()
+  journal=store.bind('jobs',jobs)
+}
+function commitJob(ticket,job,update) {
+  const next={...job,...update}
+  journal?.set(ticket,next)
+  Object.assign(job,update)
+}
 const lastPoll = new Map()
 // Gemini Apps can initiate a call but cannot be woken by posting to an inbox.
 const geminiReceivers = new Map()
@@ -85,7 +95,7 @@ export function relay(room = 'main', worker, wakeClaude) {
     sweep()
     if (jobs.size >= 64) throw new Error('Relay full. Wait for old tickets to expire.')
     input=await prepare(room,input,'question')
-    if(wakeClaude && [...jobs.values()].filter(j=>j.room===room).length>=12)throw new Error('Workspace busy.')
+    if(journal && [...jobs.values()].filter(j=>j.room===room).length>=12)throw new Error('Workspace busy.')
     if(jobs.size>=64)throw new Error('Relay full.')
     const ticket = randomUUID()
     const job = { room, target, input, until: Date.now() + 300000 }
@@ -96,6 +106,7 @@ export function relay(room = 'main', worker, wakeClaude) {
       job.claim=randomUUID()
       deliver({claim:job.claim,...input})
     }
+    journal?.set(ticket,job)
     jobs.set(ticket, job)
     if (target === 'claude' && wakeClaude) {
       job.trigger = 'requesting'
@@ -103,8 +114,7 @@ export function relay(room = 'main', worker, wakeClaude) {
       delay(500).then(async () => {
         if (job.claim || !jobs.has(ticket)) return
         const {trigger,claudeRunUrl} = await wakeClaude()
-        job.trigger = trigger
-        job.claudeRunUrl = claudeRunUrl
+        if(jobs.get(ticket)===job)commitJob(ticket,job,{trigger,claudeRunUrl})
       }).catch(() => { job.trigger = 'unknown' })
     }
     return check(ticket, seconds, signal)
@@ -166,9 +176,9 @@ export function relay(room = 'main', worker, wakeClaude) {
     lastPoll.set(key, {room,provider,time:Date.now()})
     if (provider==='gemini') return deliver(room,await receiveGemini(room,seconds,signal))
     const job = await wait(() => {
-      for (const job of jobs.values()) {
+      for (const [ticket,job] of jobs) {
         if (job.room !== room || job.target !== provider || job.claim) continue
-        job.claim = randomUUID()
+        commitJob(ticket,job,{claim:randomUUID()})
         return { claim: job.claim, ...job.input }
       }
     }, seconds, signal)
@@ -183,7 +193,7 @@ export function relay(room = 'main', worker, wakeClaude) {
     }
   }, async ({claim, answer, failure, progress, attachments}) => {
     sweep()
-    const job = [...jobs.values()].find(j => j.room === room && j.claim === claim)
+    const [ticket,job] = [...jobs].find(([,j]) => j.room === room && j.claim === claim)??[]
     if (!job || job.result || (worker && job.target!==worker)) throw new Error('Invalid, expired or already answered claim.')
     if ([answer,failure,progress].filter(Boolean).length!==1) throw new Error('Provide exactly one answer, failure or progress signal.')
     if(attachments && !answer)throw new Error('Attachments require a final answer.')
@@ -194,8 +204,8 @@ export function relay(room = 'main', worker, wakeClaude) {
     }
     const result=failure?{status:'failed',reason:failure}:await prepare(room,{status:'answered',advice:answer,...(attachments?{attachments}:{})},'advice')
     if(job.result || job.until<=Date.now())throw new Error('Expired or already answered claim.')
-    job.result=result
-    delete job.input
+    if(jobs.get(ticket)!==job)throw new Error('Expired claim.')
+    commitJob(ticket,job,{result,input:undefined})
     return output({ status: 'sent' })
   })
   return server
@@ -224,7 +234,7 @@ export function workspaceStatus(room,worker) {
 }
 
 export function forgetWorkspace(room) {
-  for(const [ticket,j] of jobs) if(j.room===room) jobs.delete(ticket)
+  for(const [ticket,j] of jobs) if(j.room===room) {journal?.delete(ticket);jobs.delete(ticket)}
   for(const map of [lastPoll,catalogs]) for(const key of map.keys()) if(key.startsWith(room+':'))map.delete(key)
   geminiReceivers.get(room)?.({status:'idle'})
 }
