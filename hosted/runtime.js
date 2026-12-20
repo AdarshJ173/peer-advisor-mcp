@@ -1,3 +1,6 @@
+import {journal} from './journal.js'
+import {persistJobs} from '../relay.js'
+import {persistFiles} from '../attachments.js'
 import { createApp } from '../app.js'
 import { accounts } from './accounts.js'
 import { dashboard } from './dashboard.js'
@@ -5,7 +8,10 @@ import { dashboard } from './dashboard.js'
 export async function hostedApp(db,origin,key,directory,env,request) {
   const store=await accounts(db,key,origin)
   const windows=new Map()
-  return createApp(origin,key,undefined,directory,app=>{
+  const disk=journal(directory,key,origin)
+  persistJobs(disk)
+  persistFiles(disk)
+  const server=createApp(origin,key,undefined,directory,app=>{
     app.set('trust proxy',1)
     app.use((req,res,next)=>{
       res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
@@ -30,4 +36,7 @@ export async function hostedApp(db,origin,key,directory,env,request) {
     })
     return dashboard(app,origin,store,env,request)
   })
+  const close=server.locals.closeAuth
+  server.locals.closeAuth=()=>{disk.close();close()}
+  return server
 }
