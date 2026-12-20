@@ -14,7 +14,7 @@ function page(res,title,body) {
 const action=(url,label,fields='')=>`<form method="post" action="/account/${url}">${fields}<button>${label}</button></form>`
 export function dashboard(app,origin,accounts,env,request) {
   const {user,enabled}=login(app,origin,accounts,env,request)
-  const links=tab=>enabled.map(p=>`<a class="btn" href="/signin/${p}${tab?'?tab='+tab:''}">Continue with ${p==='github'?'GitHub':'Google'}</a>`).join('')
+  const links=tab=>!enabled.length?'<p>Private beta sign-in is awaiting setup. No accounts can connect yet.</p>':enabled.map(p=>`<a class="btn" href="/signin/${p}${tab?'?tab='+tab:''}">Continue with ${p==='github'?'GitHub':'Google'}</a>`).join('')
   async function consent(res,grant) {
     const me=await user(res.req)
     if(!me)return page(res,'Sign in to connect',links(grant.tab))
