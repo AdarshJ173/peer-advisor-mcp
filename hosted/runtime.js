@@ -15,7 +15,7 @@ export async function hostedApp(db,origin,key,directory,env,request) {
     app.set('trust proxy',1)
     app.use((req,res,next)=>{
       res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
-        'Referrer-Policy':'strict-origin','Content-Security-Policy':"default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'"})
+        'Referrer-Policy':'strict-origin','Content-Security-Policy':"default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"})
       const now=Date.now()
       const path=req.path.toLowerCase()
       const limit=path.startsWith('/register')?10:path.startsWith('/mcp')?240:80
@@ -28,6 +28,13 @@ export async function hostedApp(db,origin,key,directory,env,request) {
         windows.set(bucket,slot)
       }
       if(++slot.count>limit)return res.set('Retry-After','60').sendStatus(429)
+      next()
+    })
+    let uploads=0
+    app.use('/account/upload',(req,res,next)=>{
+      if(uploads>=2)return res.sendStatus(429)
+      uploads++
+      res.once('close',()=>uploads--)
       next()
     })
     app.get('/',(_,res)=>res.redirect('/account'))
