@@ -1,4 +1,5 @@
 import {storeFile,lookupFile} from '../attachments.js'
+import {checkWorkspace} from './check.js'
 import express from 'express'
 import {login} from './login.js'
 import {workspaceStatus,forgetWorkspace} from '../relay.js'
@@ -13,6 +14,14 @@ function page(res,title,body) {
 }
 const action=(url,label,fields='')=>`<form method="post" action="/account/${url}">${fields}<button>${label}</button></form>`
 export function dashboard(app,origin,accounts,env,request) {
+  // Only remember successful status checks from an actual OAuth client for 10 minutes.
+  const checks=new Map()
+  function lastCheck(id){
+    const now=Date.now()
+    for(const [key,time] of checks)if(time+600000<=now)checks.delete(key)
+    return checks.get(id)??null
+  }
+  function recordCheck(id){lastCheck(id); checks.set(id,Date.now())}
   const {user,enabled}=login(app,origin,accounts,env,request)
   const links=tab=>!enabled.length?'<p>Private beta sign-in is awaiting setup. No accounts can connect yet.</p>':enabled.map(p=>`<a class="btn" href="/signin/${p}${tab?'?tab='+tab:''}">Continue with ${p==='github'?'GitHub':'Google'}</a>`).join('')
   async function consent(res,grant) {
@@ -60,6 +69,10 @@ export function dashboard(app,origin,accounts,env,request) {
       ${action('logout','Sign out')}${action('revoke','Disconnect all apps and workers and clear trigger')}
       ${action('delete','Delete workspace','<label>Type DELETE to remove this workspace<input required pattern="DELETE" name="confirm"></label>')}</section>`)
   })
+  app.post('/account/check',async(req,res)=>{
+    const {id,configured}=req.me
+    res.json({...await checkWorkspace(id),configured,external:lastCheck(id)})
+  })
   app.get('/account/export',async(req,res)=>res.attachment('peer.json').json({...req.me,generation:undefined,preferences:await accounts.preferences(req.me.id),workers:await accounts.list(req.me.id),activity:workspaceStatus(req.me.id)}))
   app.post('/account/upload',express.raw({type:'application/octet-stream',limit:'16mb',inflate:false}),async(req,res)=>{
     if(!Buffer.isBuffer(req.body))return res.sendStatus(400)
@@ -85,10 +98,11 @@ export function dashboard(app,origin,accounts,env,request) {
         if(typeof url!=='string'||typeof token!=='string')return res.sendStatus(400)
         await accounts.setTask(id,{CLAUDE_FIRE_URL:url,CLAUDE_FIRE_TOKEN:token});break
       case 'clear':await accounts.setTask(id,null);break
-      case 'revoke':await accounts.revoke(id);break
+      case 'revoke':await accounts.revoke(id);checks.delete(id);break
       case 'delete':
         if(confirm!=='DELETE')return res.sendStatus(400)
         await accounts.remove(id)
+        checks.delete(id)
         forgetWorkspace(id)
         forgetFiles(id)
         break
@@ -96,5 +110,5 @@ export function dashboard(app,origin,accounts,env,request) {
     }
     res.redirect(303,'/account')
   })
-  return {user,accounts,consent}
+  return {user,accounts,consent,recordCheck}
 }

@@ -25,7 +25,8 @@ export function createApp(origin, secret, wakeClaude, directory, install) {
     if (hosted && !room) return res.sendStatus(403)
     const server = relay(room ?? app.locals.room, req.auth.extra?.worker,
       hosted ? () => hosted.accounts.wake(room) : room ? undefined : wakeClaude,
-      hosted ? target=>hosted.accounts.preference(room,target) : undefined)
+      hosted ? target=>hosted.accounts.preference(room,target) : undefined,
+      req.auth.extra?.worker ? undefined : hosted?.recordCheck)
     res.once('close', () => server.close().catch(() => {}))
     await server.connect(transport)
     await transport.handleRequest(req, res, req.body)
