@@ -6,11 +6,12 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { auth } from './auth.js'
 import { relay } from './relay.js'
 
-export function createApp(origin, secret, wakeClaude, directory) {
+export function createApp(origin, secret, wakeClaude, directory, install) {
   const app = express()
   app.locals.room = randomUUID()
   app.disable('x-powered-by')
-  const authorize = auth(app, origin, secret, directory)
+  const hosted = install?.(app)
+  const authorize = auth(app, origin, secret, directory, hosted)
   app.get('/health', (_,res) => res.json({ ok: true }))
   discovery(app, origin)
   fileRoutes(app,origin,authorize)
@@ -20,8 +21,10 @@ export function createApp(origin, secret, wakeClaude, directory) {
   }, authorize)
   app.post('/mcp', express.json({ limit: '512kb' }), async (req,res) => {
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
-    const server = relay(req.auth.extra?.isolated ?? app.locals.room, req.auth.extra?.worker,
-      req.auth.extra?.isolated ? undefined : wakeClaude)
+    const room=req.auth.extra?.isolated
+    if (hosted && !room) return res.sendStatus(403)
+    const server = relay(room ?? app.locals.room, req.auth.extra?.worker,
+      hosted ? () => hosted.accounts.wake(room) : room ? undefined : wakeClaude)
     res.once('close', () => server.close().catch(() => {}))
     await server.connect(transport)
     await transport.handleRequest(req, res, req.body)
