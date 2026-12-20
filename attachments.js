@@ -105,3 +105,7 @@ export function readFilePart(room,{id,offset,length}){
   const end=Math.min(f.data.length,offset+length)
   return {...describe(f),offset,nextOffset:end<f.data.length?end:null,base64:f.data.subarray(offset,end).toString('base64')}
 }
+
+export function forgetFiles(room){
+  for(const [id,f] of files) if(f.room===room) files.delete(id)
+}
