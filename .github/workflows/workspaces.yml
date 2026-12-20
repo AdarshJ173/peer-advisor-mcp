@@ -4,6 +4,9 @@ on:
     branches: [feature/hosted-workspaces]
   pull_request:
     branches: [main]
+concurrency:
+  group: workspaces-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -26,7 +29,6 @@ jobs:
       - uses: actions/setup-node@v6
         with: {node-version: 24}
       - run: npm ci
-      - run: npm install --prefix hosted --ignore-scripts
-      - run: node -e "console.log('Resolved dependencies',JSON.stringify(require('./hosted/package-lock.json')))"
+      - run: npm ci --prefix hosted --ignore-scripts
       - run: npm audit --prefix hosted --omit=dev --audit-level=high
       - run: npm test
