@@ -13,7 +13,7 @@ const nonce = () => randomBytes(32).toString('base64url')
 const hash = s => createHash('sha256').update(s).digest()
 const now = () => Math.floor(Date.now()/1000)
 
-export function auth(app, origin, secret, directory) {
+export function auth(app, origin, secret, directory, hosted) {
   if (!secret || secret.length < 32) throw new Error('Set a random PEER_SECRET of 32+ characters.')
   const workerDigest = hash(codexWorkerToken(secret))
   const resource = new URL('/mcp', origin)
@@ -38,10 +38,10 @@ export function auth(app, origin, secret, directory) {
     return grant
   }
   const terminalUri = origin + '/terminal'
-  function issue(clientId, terminal = false) {
+  function issue(clientId, terminal = false, tenant) {
     const client = get("client:"+clientId)
     if (client && !terminal) save("client:"+clientId, client, 2592000)
-    const grant = { clientId, scopes: ['peer'], resource }
+    const grant = { clientId, scopes: ['peer'], resource, ...(tenant ? {extra:{tenant}} : {}) }
     const token = nonce()
     if (terminal) {
       save('access:'+token, { ...grant, token, expiresAt: now()+600, extra:{ isolated:nonce() } },600)
@@ -68,6 +68,7 @@ export function auth(app, origin, secret, directory) {
       }
     },
     async authorize(client, params, res) {
+      if (hosted && params.redirectUri === terminalUri) return res.sendStatus(400)
       if ((params.resource && params.resource.href !== resource.href) ||
           params.scopes?.some(scope => scope !== 'peer')) return res.sendStatus(400)
       const key = nonce()
@@ -75,7 +76,7 @@ export function auth(app, origin, secret, directory) {
       const grant = { ...params, clientId:client.client_id, key, tab, terminal:params.redirectUri === terminalUri }
       save('approval:'+key, grant, 300)
       save('tab:'+tab, key, 300)
-      return approval(res,grant)
+      return hosted ? hosted.consent(res,grant) : approval(res,grant)
     },
     async challengeForAuthorizationCode(client, code) {
       return verify(client, 'code:'+code).codeChallenge
@@ -84,15 +85,27 @@ export function auth(app, origin, secret, directory) {
       const grant = verify(client, 'code:'+code, target)
       if (redirect !== grant.redirectUri) throw new InvalidGrantError('Redirect mismatch')
       records.delete('code:'+code)
-      return issue(grant.clientId, redirect === terminalUri)
+      return issue(grant.clientId, redirect === terminalUri, grant.tenant)
     },
     async exchangeRefreshToken(client, token, scopes, target) {
       const grant = verify(client, 'refresh:'+token, target)
       if (scopes?.some(scope => scope !== 'peer')) throw new InvalidGrantError('Invalid scope')
       records.delete('refresh:'+token)
-      return issue(grant.clientId)
+      return issue(grant.clientId,false,grant.extra?.tenant)
     },
     async verifyAccessToken(token) {
+      if (hosted) {
+        if (token.startsWith('pw_')) {
+          const agent = await hosted.accounts.worker(token)
+          if (agent) return {token,clientId:'worker',expiresAt:now()+60,scopes:['peer'],resource,
+            extra:{isolated:agent.id,worker:agent.worker}}
+        }
+        const info = get('access:'+token)
+        const tenant = info?.extra?.tenant
+        if (!tenant || !await hosted.accounts.active(tenant.id,tenant.generation))
+          throw new InvalidTokenError('Sign in again')
+        return {...info,extra:{isolated:tenant.id}}
+      }
       if (matches(token)) return { token, clientId:'owner', expiresAt:now()+3600, scopes:['peer'], resource }
       if (timingSafeEqual(hash(token),workerDigest))
         return {token,clientId:'codex-worker',expiresAt:now()+3600,scopes:['peer'],resource,extra:{worker:'codex'}}
@@ -111,15 +124,19 @@ export function auth(app, origin, secret, directory) {
   app.get('/connect/:tab', (req,res) => {
     const grant = get('approval:'+get('tab:'+req.params.tab))
     if (!grant) return expired(res)
-    return approval(res,grant)
+    return hosted ? hosted.consent(res,grant) : approval(res,grant)
   })
-  app.post('/approve', express.urlencoded({extended:false,limit:'4kb'}), (req,res) => {
+  app.post('/approve', express.urlencoded({extended:false,limit:'4kb'}), async (req,res) => {
     const key = 'approval:'+req.body.key
     const grant = get(key)
     if (req.headers.origin !== origin) return message(res,403,'Browser could not be verified',
       'Return to the app and start a fresh connection. Open the approval link in your regular browser before entering the secret.')
     if (!grant) return expired(res)
-    if (!matches(req.body.secret)) return approval(res.status(403),grant,true)
+    if (hosted) {
+      const user = await hosted.user(req)
+      if (!user || get(key)!==grant) return expired(res)
+      grant.tenant={id:user.id,generation:user.generation}
+    } else if (!matches(req.body.secret)) return approval(res.status(403),grant,true)
     records.delete('tab:'+grant.tab)
     records.delete(key)
     const url = new URL(grant.redirectUri)
