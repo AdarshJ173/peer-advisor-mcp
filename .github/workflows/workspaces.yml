@@ -42,6 +42,8 @@ jobs:
           node hosted/server.js &
           pid=$!
           trap 'kill "$pid" || true' EXIT
-          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:3000/ready
-          curl -fsS http://127.0.0.1:3000/account | grep -q 'Continue with GitHub'
+          curl -fsS -o /dev/null --retry 8 --retry-connrefused http://127.0.0.1:3000/ready
+          echo 'Checking hosted sign-in'
+          curl -fsS http://127.0.0.1:3000/account | grep 'Continue with GitHub'
+          echo 'Checking MCP authentication'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/mcp)" = 401
