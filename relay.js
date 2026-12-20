@@ -65,25 +65,7 @@ export function relay(room = 'main', worker, wakeClaude) {
     description: 'Check whether a cloud advisor has polled recently. A recent poll does not guarantee a model reply.',
     inputSchema: {}
   }, async () => {
-    sweep()
-    const state = Object.create(null)
-    const names = new Set(defaults)
-    for (const poll of lastPoll.values()) if (poll.room === room) names.add(poll.provider)
-    for (const job of jobs.values()) if (job.room === room && !job.result) names.add(job.target)
-    for (const name of names) {
-      state[name] = {
-        ...(name==='gemini' ? {readyNow:geminiReceivers.has(room)} : {}),
-        polledWithin45s: lastPoll.has(room + ':' + name),
-        waiting: 0, claimed: 0, activeClaims: 0, staleClaims: 0
-      }
-    }
-    for (const job of jobs.values()) {
-      if (job.room!==room || job.result) continue
-      const counts=state[job.target]
-      counts[job.claim?'claimed':'waiting']++
-      if (job.beat) counts[Date.now()-job.beat>=35000?'staleClaims':'activeClaims']++
-    }
-    return output(state)
+    return output(workspaceStatus(room,worker))
   })
   const seconds = z.number().int().min(0).max(25).default(20)
   const check = async (ticket, timeout, signal) => {
@@ -103,6 +85,7 @@ export function relay(room = 'main', worker, wakeClaude) {
     sweep()
     if (jobs.size >= 64) throw new Error('Relay full. Wait for old tickets to expire.')
     input=await prepare(room,input,'question')
+    if(wakeClaude && [...jobs.values()].filter(j=>j.room===room).length>=12)throw new Error('Workspace busy.')
     if(jobs.size>=64)throw new Error('Relay full.')
     const ticket = randomUUID()
     const job = { room, target, input, until: Date.now() + 300000 }
@@ -157,6 +140,7 @@ export function relay(room = 'main', worker, wakeClaude) {
       description: 'Advisor only. Publish the models and efforts your inbox accepts so callers can choose one.',
       inputSchema: { provider: peer, models: z.array(modelEntry).min(1).max(100) }
     }, async ({provider, models}) => {
+      if(!catalogs.has(room+':'+provider) && catalogs.size>=512)throw new Error('Model catalog full.')
       catalogs.set(room+':'+provider, {provider, updatedAt:new Date().toISOString(), models})
       return output({status:'published', count:models.length})
     })
@@ -215,4 +199,32 @@ export function relay(room = 'main', worker, wakeClaude) {
     return output({ status: 'sent' })
   })
   return server
+}
+
+export function workspaceStatus(room,worker) {
+    sweep()
+    const state = Object.create(null)
+    const names = new Set(defaults)
+    for (const poll of lastPoll.values()) if (poll.room === room) names.add(poll.provider)
+    for (const job of jobs.values()) if (job.room === room && !job.result) names.add(job.target)
+    for (const name of names) {
+      state[name] = {
+        ...(name==='gemini' ? {readyNow:geminiReceivers.has(room)} : {}),
+        polledWithin45s: lastPoll.has(room + ':' + name),
+        waiting: 0, claimed: 0, activeClaims: 0, staleClaims: 0
+      }
+    }
+    for (const job of jobs.values()) {
+      if (job.room!==room || job.result) continue
+      const counts=state[job.target]
+      counts[job.claim?'claimed':'waiting']++
+      if (job.beat) counts[Date.now()-job.beat>=35000?'staleClaims':'activeClaims']++
+    }
+    return worker ? {[worker]:state[worker]??{waiting:0,claimed:0}} : state
+}
+
+export function forgetWorkspace(room) {
+  for(const [ticket,j] of jobs) if(j.room===room) jobs.delete(ticket)
+  for(const map of [lastPoll,catalogs]) for(const key of map.keys()) if(key.startsWith(room+':'))map.delete(key)
+  geminiReceivers.get(room)?.({status:'idle'})
 }
