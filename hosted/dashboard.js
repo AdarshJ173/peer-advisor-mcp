@@ -49,8 +49,15 @@ export function dashboard(app,origin,accounts,env,request) {
     const status=workspaceStatus(id)
     const rows=Object.entries(status).map(([name,v])=>`<tr><th>${esc(name)}</th><td>${v.polledWithin45s?'Recent poll':'Quiet'}</td><td>${v.waiting}</td><td>${v.claimed}</td></tr>`).join('')
     page(res,'Your workspace',`<small>${id}</small>
-      <section><h2>Connect an app</h2><p>Paste this URL in your app’s remote MCP settings. Choose OAuth and sign in here again.</p>
-      <code>${esc(origin)}/mcp</code><p>Sign-in connects the app. Each inbox needs an active receiver.</p></section>
+      <section><h2>Connect an app</h2>
+      <p>1. Add a remote MCP connector named <strong>Peer Advisor Beta</strong>. Keep your existing personal connector. Choose OAuth and sign in with the same account.</p>
+      <code id="endpoint">${esc(origin)}/mcp</code><button type="button" data-copy="endpoint">Copy MCP URL</button>
+      <p>2. Select the beta connector in your app. Send this test prompt.</p>
+      <code id="prompt">Use Peer Advisor Beta to call advisor_status once. Show the result without sending any questions.</code>
+      <button type="button" class="secondary" data-copy="prompt">Copy test prompt</button>
+      <p>3. Check here for recent activity. This check sends no AI questions.</p>
+      <button type="button" id="check">Check connection</button>
+      <div role="status" id="connection"></div></section>
       <section><h2>Activity</h2><p>Recent polls cover the last 45 seconds. Claude tasks can wake on demand.</p>
       <table><tr><th>Inbox</th><th>Activity</th><th>Waiting</th><th>Busy</th></tr>${rows}</table><a href="/account">Refresh</a></section>
       <section><h2>Worker access</h2>
