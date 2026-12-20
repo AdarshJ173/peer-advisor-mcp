@@ -10,6 +10,8 @@ import { consultGoogle } from './antigravity.js'
 import { consult } from './codex.js'
 
 const provider = process.argv[2]
+const inbox = process.env.PEER_INBOX || provider
+if (!/^[a-z][a-z0-9-]{0,47}$/.test(inbox)) throw Error('Invalid inbox alias')
 const endpoint = new URL(process.env.PEER_URL)
 const secret = process.env.PEER_ACCESS_TOKEN || process.env.PEER_SECRET
 if (endpoint.protocol !== 'https:' || endpoint.pathname !== '/mcp' || !secret || secret.length < 32)
@@ -64,7 +66,7 @@ try {
     requestInit:{redirect:'error',headers:{Authorization:'Bearer '+secret}}
   }))
   while (!signal.aborted) {
-    const job = await call('receive_question',{provider,seconds:25})
+    const job = await call('receive_question',{provider:inbox,seconds:25})
     if (job.status === 'idle') continue
     const beat=heartbeat(call,job.claim,provider==='claude'?'awaiting_reply':'starting')
     let result
