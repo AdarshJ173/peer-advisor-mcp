@@ -46,4 +46,4 @@ jobs:
           echo 'Checking hosted sign-in'
           curl -fsS http://127.0.0.1:3000/account | grep 'Continue with GitHub'
           echo 'Checking MCP authentication'
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/mcp)" = 401
+          test "$(curl -X POST -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/mcp)" = 401
