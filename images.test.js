@@ -39,7 +39,7 @@ const fs=require('fs'),a=process.argv
 const assets=a.find(x=>x.startsWith('--save-assets=')).slice(14)
 if(a[a.indexOf('--timeout')+1]!=='9m'||!fs.readFileSync(0,'utf8').includes('A red fox'))process.exit(1)
 if(fs.readFileSync(a[a.indexOf('--attach')+1]).length!==${reference.length})process.exit(1)
-fs.mkdirSync(assets+'/sub',{recursive:true})
+fs.mkdirSync(assets+'/sub')
 fs.copyFileSync(${JSON.stringify(join(dir, 'original.png'))},assets+'/sub/red fox.png')
 fs.writeFileSync(a[a.indexOf('--output-last-message')+1],'Here is the fox.')
 `)

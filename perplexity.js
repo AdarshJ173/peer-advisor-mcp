@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { mkdtemp, rm, readFile, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, readFile, readdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 
@@ -55,6 +55,7 @@ export async function consultPerplexity(job, signal, report, transfer) {
   const file = join(cwd, 'answer.md'), assets = join(cwd, 'assets')
   const image = job.output === 'image'
   try {
+    await mkdir(assets) // The CLI does not create it.
     const inputs = []
     for (const [i, meta] of (transfer && job.attachments || []).entries()) {
       const path = join(cwd, 'input-' + i + '-' + basename(meta.name))
