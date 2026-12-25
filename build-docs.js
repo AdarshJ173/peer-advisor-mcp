@@ -7,7 +7,7 @@ import { base,url,repo,reference,setup,prompts,faq,clients } from './guide.js'
 const write = (name,value) => writeFileSync('docs/'+name,value+'\n')
 const [a,b] = InMemoryTransport.createLinkedPair()
 const client = new Client({name:'reference',version:'1'})
-await Promise.all([client.connect(a),relay().connect(b)])
+await Promise.all([client.connect(a),relay('docs',undefined,undefined,{origin:base,store:{}}).connect(b)])
 const {tools} = await client.listTools()
 await client.close()
 const title = 'Peer Advisor MCP'

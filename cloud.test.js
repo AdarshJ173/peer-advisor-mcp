@@ -100,7 +100,7 @@ test('OAuth discovery, registration, owner consent, PKCE, code replay and rotati
   restart()
   assert.equal((await exchange(refresh)).status,400)
   const client = await connect(next.access_token)
-  assert.equal((await client.listTools()).tools.length,10)
+  assert.equal((await client.listTools()).tools.length,12)
   restart(randomBytes(32).toString('hex'))
   assert.equal((await fetch(meta.authorization_endpoint+'?'+params)).status,400)
   assert.equal((await fetch(resource,{method:'POST',headers:{authorization:'Bearer '+next.access_token}})).status,401)

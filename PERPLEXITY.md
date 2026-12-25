@@ -13,3 +13,5 @@ The model list is printed to the logs after sign-in.
 
 Ask from any client: `ask_peer` with `provider: "perplexity"`, optional `model` (e.g. the Gemini 4
 Neon id from the log) and `effort`. Runs are incognito, non-interactive and deny approvals.
+
+Images and other files a run shares are uploaded to the relay unmodified and attached to the answer. Incoming attachments are passed to the CLI. Image jobs may run for nine minutes (`PPLX_IMAGE_TIMEOUT`). The worker answers up to three questions at once (`PPLX_PARALLEL`).

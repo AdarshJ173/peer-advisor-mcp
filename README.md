@@ -115,3 +115,9 @@ The relay processes the question and answer in memory. Providers and hosting inf
 ## Perplexity models (Gemini 4 Neon, GPT, Claude, Grok and more)
 
 The Perplexity worker (`node pplx-host.js`, see [PERPLEXITY.md](PERPLEXITY.md)) answers the `perplexity` inbox with the official Perplexity CLI. It publishes every model on your plan. Call `list_models` with provider `perplexity`, then `ask_peer` with provider `perplexity`, `model` set to an id such as `pplx_asi_gemini_neon`, and an optional `effort`. Runs use Perplexity Computer credits.
+
+### Generate images
+
+Call `generate_image` with a `prompt` (optionally `attachments` as references, a Perplexity `model` and `effort`). Poll the ticket with `check_answer`, then pass the returned `url` values to `show_image`. Clients that support MCP Apps display the original in the chat with open and download buttons. Others can use the link.
+
+Originals are delivered byte for byte up to 16 MiB each. Each link opens without sign-in for anyone who has it, cannot be guessed, and expires after seven days, or sooner when image storage passes 100 MiB. Images are kept on the relay volume (`PEER_IMAGE_DIR`, default `images` on the Railway volume), or only in memory without one.

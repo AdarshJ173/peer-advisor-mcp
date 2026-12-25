@@ -21,7 +21,7 @@ export function lookupFile(room,id){
   if(!f || f.room!==room || f.until<=Date.now())throw new Error('Unknown or expired attachment.')
   return f
 }
-function preview(data,kind){
+export function preview(data,kind){
   return new Promise(resolve=>{
     const child=execFile(process.execPath,['--max-old-space-size=160',fileURLToPath(new URL('./preview.js',import.meta.url)),kind],
       {env:{},timeout:12000,killSignal:'SIGKILL',maxBuffer:2*MiB},(err,out)=>{
@@ -61,7 +61,7 @@ export async function storeFile(room,filename,data){
 }
 const describe=f=>({...f.meta,expiresAt:new Date(f.until).toISOString()})
 export const fileInfo=describe
-export async function prepare(room,input,key){
+export async function prepare(room,input,key,life=310000){
   // Existing clients can paste the upload page's marker in the question.
   const markers=key==='question'?[...input[key].matchAll(/\[file:([a-f\d-]{36})\]/gi)].map(m=>({id:m[1]})):[]
   if(key==='question' && input.question.includes('[file64:')){
@@ -83,7 +83,7 @@ export async function prepare(room,input,key){
   }
   const notes=[]
   for(const f of items){
-    f.until=Math.max(f.until,Date.now()+310000)
+    f.until=Math.max(f.until,Date.now()+life)
     const label=JSON.stringify(f.meta.name)
     notes.push(f.text ? label+(f.truncated?' (excerpt)':'')+' '+JSON.stringify(f.text) :
       label+(f.image?' (image preview attached if supported by client)':' (original only, no readable preview)'))
