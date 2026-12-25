@@ -50,7 +50,6 @@ export async function consult({ question, model, effort, images=[] }, signal, re
     return text
   } catch (err) {
     signal?.throwIfAborted()
-    console.error('codex consult failed:', err.code ?? '', err.killed ? 'killed' : '', String(err.stderr || '').slice(-1000), String(err.stdout || err.message).slice(-2000))
     if (err.code === 'ENOENT' && err.path === 'codex') throw new Error('Install the Codex CLI and check PATH.')
     if (err.message === 'auth' || /401 Unauthorized|sign in again|not logged in/i.test(err.stderr))
       throw new Error('Run codex login with ChatGPT in a terminal and retry.')
