@@ -1,23 +1,34 @@
+import {codexWorkerToken} from './worker-token.js'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { randomBytes, createHash } from 'node:crypto'
+import { randomBytes, createHash, randomUUID } from 'node:crypto'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createApp } from './app.js'
 
-async function fixture(t) {
+async function fixture(t, wakeClaude, directory) {
   const secret = randomBytes(32).toString('hex')
   const server = createServer().listen(0, '127.0.0.1')
   await once(server,'listening')
   const origin = 'http://127.0.0.1:' + server.address().port
-  server.on('request',createApp(origin, secret))
+  let app = createApp(origin, secret, wakeClaude, directory)
+  server.on('request',(req,res)=>app(req,res))
+  function restart(key=secret) {
+    app.locals.closeAuth()
+    app = createApp(origin, key, wakeClaude, directory)
+  }
   const clients = []
   t.after(async () => {
     await Promise.all(clients.map(client => client.close()))
     server.close()
     server.closeAllConnections()
+    app.locals.closeAuth()
+    if (directory) rmSync(directory,{force:true,recursive:true})
   })
   async function connect(token = secret) {
     const client = new Client({name:'cloud-test',version:'1'})
@@ -27,11 +38,12 @@ async function fixture(t) {
     clients.push(client)
     return client
   }
-  return { origin, secret, connect }
+  return { origin, secret, connect, restart }
 }
 
 test('OAuth discovery, registration, owner consent, PKCE, code replay and rotation', async t => {
-  const { origin, secret, connect } = await fixture(t)
+  const directory=mkdtempSync(join(tmpdir(),'oauth-'))
+  const { origin, secret, connect, restart } = await fixture(t,undefined,directory)
   const resource = origin + '/mcp'
   const denied = await fetch(resource,{method:'POST'})
   assert.equal(denied.status,401)
@@ -44,6 +56,7 @@ test('OAuth discovery, registration, owner consent, PKCE, code replay and rotati
     body:JSON.stringify({redirect_uris:[redirect_uri],token_endpoint_auth_method:'none',grant_types:['authorization_code','refresh_token']})})
   const {client_id} = await registration.json()
   assert.ok(client_id)
+  restart()
   const code_verifier = randomBytes(32).toString('base64url')
   const code_challenge = createHash('sha256').update(code_verifier).digest('base64url')
   const params = new URLSearchParams({client_id,redirect_uri,resource,code_challenge,code_challenge_method:'S256',response_type:'code',state:'test'})
@@ -78,11 +91,19 @@ test('OAuth discovery, registration, owner consent, PKCE, code replay and rotati
   assert.ok(tokens.access_token)
   assert.equal((await exchange(grant)).status,400)
   const refresh = {grant_type:'refresh_token',refresh_token:tokens.refresh_token}
+  const disk=readFileSync(join(directory,'peer-oauth.sqlite'))
+  for(const value of [client_id,secret,tokens.access_token,tokens.refresh_token,redirect_uri])
+    assert.equal(disk.includes(value),false)
+  restart()
   const next = await (await exchange(refresh)).json()
   assert.ok(next.access_token && next.refresh_token !== tokens.refresh_token)
+  restart()
   assert.equal((await exchange(refresh)).status,400)
   const client = await connect(next.access_token)
-  assert.equal((await client.listTools()).tools.length,7)
+  assert.equal((await client.listTools()).tools.length,12)
+  restart(randomBytes(32).toString('hex'))
+  assert.equal((await fetch(meta.authorization_endpoint+'?'+params)).status,400)
+  assert.equal((await fetch(resource,{method:'POST',headers:{authorization:'Bearer '+next.access_token}})).status,401)
 })
 
 test('independent HTTP sessions can exchange advice in both directions', async t => {
@@ -191,8 +212,14 @@ test('route between independent named clients in every direction, with legacy al
   for (const from of names) for (const to of names) {
     if (from===to) continue
     const question = from+' to '+to
+    let listening
+    if(to==='gemini') {
+      listening=call(to,'receive_question',{provider:to,seconds:10})
+      for(let i=0;i<50 && !(await call(from,'advisor_status',{})).gemini.readyNow;i++)
+        await new Promise(resolve=>setTimeout(resolve,20))
+    }
     const {ticket} = await call(from,'ask_peer',{provider:to,question,model:'example',effort:'low',seconds:0})
-    const job = await call(to,'receive_question',{provider:to,seconds:0})
+    const job = await (listening ?? call(to,'receive_question',{provider:to,seconds:0}))
     assert.equal(job.question,question)
     assert.equal(job.model,'example')
     assert.equal(job.effort,'low')
@@ -233,4 +260,159 @@ test('derived worker credential cannot submit new requests or read another provi
   assert.equal(denied.isError,true)
   const status=await worker.callTool({name:'receive_question',arguments:{provider:'codex',seconds:0}})
   assert.equal(JSON.parse(status.content[0].text).status,'idle')
+})
+
+import { claudeTask } from './claude-task.js'
+test('Claude task receives no question text and polling never fires again', async t => {
+  const url='https://api.anthropic.com/v1/claude_code/routines/trig_test/fire'
+  const config={CLAUDE_FIRE_URL:url,CLAUDE_FIRE_TOKEN:'test-token'}
+  assert.equal(claudeTask({}),undefined)
+  assert.throws(()=>claudeTask({...config,CLAUDE_FIRE_URL:url+'.example.org'}))
+  const session={type:'routine_fire',claude_code_session_id:'session_test',
+    claude_code_session_url:'https://claude.ai/code/session_test'}
+  const unsafe=claudeTask(config,async()=>Response.json({...session,claude_code_session_url:'https://example.org/'}))
+  assert.deepEqual(await unsafe(),{trigger:'accepted'})
+  const calls=[]
+  const {connect}=await fixture(t,claudeTask(config,async (...args)=>{
+    calls.push(args)
+    return Response.json(session)
+  }))
+  const client=await connect()
+  const call=async(name,args)=>JSON.parse((await client.callTool({name,arguments:args})).content[0].text)
+  await call('ask_codex',{question:'skip',seconds:0})
+  const {ticket,stage}=await call('ask_peer',{provider:'claude',question:'private',seconds:0})
+  assert.equal(stage,'trigger_requesting')
+  await call('check_answer',{ticket,seconds:1})
+  const pending=await call('check_answer',{ticket,seconds:0})
+  assert.equal(pending.stage,'trigger_accepted')
+  assert.equal(pending.claudeRunUrl,session.claude_code_session_url)
+  assert.equal(calls.length,1)
+  const [[endpoint,options]]=calls
+  assert.equal(endpoint,url)
+  assert.equal(options.redirect,'error')
+  assert.equal(options.body,'{}')
+  assert.equal(options.headers.authorization,'Bearer test-token')
+  const {claim}=await call('receive_question',{provider:'claude',seconds:0})
+  await call('send_answer',{claim,answer:'test'})
+  assert.equal((await call('check_answer',{ticket,seconds:0})).advice,'test')
+})
+
+test('a trigger failure leaves the ticket claimable', async t=>{
+  const {connect}=await fixture(t,async()=>{throw new Error('private details')})
+  const client=await connect()
+  const call=async(name,args)=>JSON.parse((await client.callTool({name,arguments:args})).content[0].text)
+  const result=await call('ask_claude',{question:'hi',seconds:1})
+  assert.equal(result.stage,'trigger_unknown')
+  assert.ok((await call('receive_question',{provider:'claude',seconds:0})).claim)
+})
+
+test('Gemini refuses offline delivery even after a recent poll, leaving no ticket',async t=>{
+  const {connect}=await fixture(t)
+  const client=await connect()
+  const call=async(name,args)=>JSON.parse((await client.callTool({name,arguments:args})).content[0].text)
+  await call('receive_question',{provider:'gemini',seconds:0})
+  const result=await call('ask_peer',{provider:'gemini',question:'test',seconds:25})
+  assert.equal(result.reason,'advisor_unavailable')
+  assert.equal(result.ticket,undefined)
+  const {gemini}=await call('advisor_status',{})
+  assert.equal(gemini.polledWithin45s,true)
+  assert.equal(gemini.readyNow,false)
+  assert.equal(gemini.waiting,0)
+})
+
+test('receivers publish model catalogs that callers can list', async () => {
+  const { relay } = await import('./relay.js')
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+  const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js')
+  const server = relay('catalog-room')
+  const [a,b] = InMemoryTransport.createLinkedPair()
+  await server.connect(a)
+  const client = new Client({name:'t',version:'1'})
+  await client.connect(b)
+  const call = async (name,args) => JSON.parse((await client.callTool({name,arguments:args})).content[0].text)
+  assert.equal((await call('list_models',{})).providers.length,0)
+  await call('publish_models',{provider:'perplexity',models:[{id:'pplx_asi_gemini_neon',name:'Gemini 4 Neon',efforts:['low','medium','high']}]})
+  const listed = await call('list_models',{provider:'perplexity'})
+  assert.equal(listed.providers[0].models[0].id,'pplx_asi_gemini_neon')
+  await client.close()
+})
+
+test('binary questions and replies, auth boundaries and byte exact chunk reads',async t=>{
+  const {origin,secret,connect}=await fixture(t)
+  const caller=await connect(),advisor=await connect()
+  const call=async(c,name,args)=>{
+    const r=await c.callTool({name,arguments:args})
+    assert.ok(!r.isError,r.content[0].text)
+    return JSON.parse(r.content[0].text)
+  }
+  const headers={Authorization:'Bearer '+secret,'Content-Type':'application/octet-stream','X-File-Name':encodeURIComponent('नमस्ते.bin')}
+  const body=randomBytes(700000)
+  const upload=options=>fetch(origin+'/files',{method:'POST',body,headers:options})
+  assert.equal((await upload({})).status,401)
+  assert.equal((await upload({...headers,Origin:'https://wrong.example'})).status,403)
+  assert.equal((await upload({...headers,'X-File-Name':'..%2Fx'})).status,400)
+  const res=await upload(headers)
+  assert.equal(res.status,201)
+  const meta=await res.json()
+  assert.equal(meta.sha256,createHash('sha256').update(body).digest('hex'))
+  const url=origin+'/files/'+meta.id
+  assert.equal((await fetch(url)).status,401)
+  assert.equal((await fetch(url,{headers:{Authorization:'Bearer '+codexWorkerToken(secret)}})).status,403)
+  const file=await fetch(url,{headers})
+  assert.match(file.headers.get('content-disposition'),/^attachment;/)
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()),body)
+  const {ticket}=await call(caller,'ask_peer',{provider:'custom',question:'Read [file:'+meta.id+']',seconds:0})
+  const job=await call(advisor,'receive_question',{provider:'custom',seconds:0})
+  assert.equal(job.attachments[0].id,meta.id)
+  const parts=[]
+  let offset=0
+  do{
+    const part=await call(advisor,'read_attachment',{id:meta.id,offset,length:150001})
+    parts.push(Buffer.from(part.base64,'base64'))
+    offset=part.nextOffset
+  }while(offset!==null)
+  assert.deepEqual(Buffer.concat(parts),body)
+  const args={claim:job.claim,attachments:[{name:'answer.txt',base64:'Zm9v'}]}
+  assert.ok((await advisor.callTool({name:'send_answer',arguments:{...args,progress:'starting'}})).isError)
+  await call(advisor,'send_answer',{...args,answer:'Here'})
+  const reply=await call(caller,'check_answer',{ticket,seconds:0})
+  assert.match(reply.advice,/foo/)
+  assert.equal((await call(caller,'read_attachment',{id:reply.attachments[0].id})).base64,'Zm9v')
+  for(const attachment of [{name:'bad',base64:'!!'},{id:randomUUID()},{name:'x',url:'https://example.org'}]){
+    const bad=await caller.callTool({name:'ask_codex',arguments:{attachments:[attachment],question:'x',seconds:0}})
+    assert.ok(bad.isError)
+  }
+})
+
+test('native MCP image previews and original isolation',async t=>{
+  const {connect}=await fixture(t)
+  const client=await connect()
+  const {default:sharp}=await import('sharp')
+  const image=await sharp({create:{width:64,height:32,channels:3,background:'#ab41ff'}}).png().toBuffer()
+  const call=(name,args)=>client.callTool({name,arguments:args})
+  const ask=await call('ask_claude',{question:'Color?',seconds:0,attachments:[{name:'sample.png',base64:image.toString('base64')}]})
+  const job=await call('receive_question',{provider:'claude',seconds:0})
+  const {claim,attachments}=JSON.parse(job.content[0].text)
+  assert.equal(job.content[1]?.type,'image')
+  assert.equal(job.content[1].mimeType,'image/jpeg')
+  const {lookupFile}=await import('./attachments.js')
+  assert.throws(()=>lookupFile('other',attachments[0].id))
+  await call('send_answer',{claim,answer:'image',attachments:[{id:attachments[0].id}]})
+  const response=await call('check_answer',{ticket:JSON.parse(ask.content[0].text).ticket,seconds:0})
+  assert.deepEqual(response.content[1],job.content[1])
+})
+
+test('small inline markers, Office previews, unreadable binary and expiry',async()=>{
+  const {prepare,lookupFile,readFilePart}=await import('./attachments.js')
+  const room=randomUUID()
+  const doc='UEsDBBQAAAAIAK+gkl3wnwb3HgAAACEAAAARAAAAd29yZC9kb2N1bWVudC54bWyzKbcqsLMptyqx80jNyclXKM8vykmx0QcJgMgCOwBQSwECFAMUAAAACACvoJJd8J8G9x4AAAAhAAAAEQAAAAAAAAAAAAAAgAEAAAAAd29yZC9kb2N1bWVudC54bWxQSwUGAAAAAAEAAQA/AAAATQAAAAAA'
+  const job=await prepare(room,{question:'Read [file64:sample.docx:'+doc+']',
+    attachments:[{name:'x.bin',base64:'AAEC'}]},'question')
+  assert.match(job.question,/Hello world/)
+  assert.ok(!job.question.includes(doc))
+  assert.equal(job.attachments[0].preview,'original-only')
+  assert.equal(job.attachments[1].preview,'office-text')
+  const {id}=job.attachments[1]
+  lookupFile(room,id).until=0
+  assert.throws(()=>readFilePart(room,{id,offset:0,length:10}),/expired/)
 })

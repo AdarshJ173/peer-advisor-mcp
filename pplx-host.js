@@ -9,7 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { heartbeat } from './progress.js'
-import { consultPerplexity, pplxEnv, bin, parseModels } from './perplexity.js'
+import { consultPerplexity, pplxEnv, bin, parseModels, relayFiles } from './perplexity.js'
 
 const run = promisify(execFile)
 const { PEER_URL, PEER_SECRET: secret, PORT } = process.env
@@ -23,7 +23,8 @@ for (const [k, v] of Object.entries({ PPLX_HOME: root + '/pplx', XDG_DATA_HOME: 
   process.env[k] ||= v
 mkdirSync(process.env.PPLX_HOME, { recursive: true })
 
-let phase = 'installing', completed = 0, lastResult = '', catalog = []
+let phase = 'installing', completed = 0, lastResult = '', catalog = [], signedOut = false
+const transfer = relayFiles(endpoint.origin, secret)
 const app = express()
 app.get('/health', (_, res) => res.json({ ok: true }))
 app.get('/status', (_, res) => res.json({ phase, completed, lastResult }))
@@ -63,7 +64,7 @@ async function poll() {
       await client.connect(new StreamableHTTPClientTransport(endpoint, {
         requestInit: { redirect: 'error', headers: { Authorization: 'Bearer ' + secret } } }))
       if (catalog.length) await call('publish_models', { provider, models: catalog }).catch(err => console.error('publish:', err.message))
-      for (;;) {
+      while (!signedOut) {
         phase = 'listening'
         const job = await call('receive_question', { provider, seconds: 25 })
         failures = 0
@@ -71,14 +72,19 @@ async function poll() {
         phase = 'working'
         const beat = heartbeat(call, job.claim)
         const payload = { claim: job.claim }
-        try { payload.answer = (await consultPerplexity(job, undefined, beat.update)).slice(0, 64000) }
+        try {
+          const { text, attachments } = await consultPerplexity(job, undefined, beat.update, transfer)
+          payload.answer = text.slice(0, 64000)
+          if (attachments.length) payload.attachments = attachments
+        }
         catch (err) { payload.failure = err.failure || 'advisor_unavailable' }
         finally { beat.stop() }
         await call('send_answer', payload)
         lastResult = payload.failure || 'answered'
         if (payload.answer) completed++
-        if (payload.failure === 'login_required') { await client.close().catch(() => {}); return }
+        if (payload.failure === 'login_required') signedOut = true
       }
+      return
     } catch (err) {
       phase = 'reconnecting'
       console.error('relay:', err.message)
@@ -96,5 +102,7 @@ for (;;) {
     catalog = parseModels(stdout)
     console.log('Parsed ' + catalog.length + ' models and modes for list_models')
   } catch (err) { console.error('models:', String(err.stderr || err.message).slice(-500)) }
-  await poll()
+  signedOut = false
+  // Several receivers, so a slow image does not hold up other questions.
+  await Promise.all(Array.from({ length: Number(process.env.PPLX_PARALLEL || 3) }, poll))
 }

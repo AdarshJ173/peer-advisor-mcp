@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Generated image</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0;font:14px/1.4 system-ui,sans-serif;color:light-dark(#222,#eee);background:transparent}
+figure{margin:0 0 12px}
+img{display:block;max-width:100%;height:auto;max-height:720px;border-radius:10px;cursor:zoom-in}
+figcaption{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 2px 0}
+.info{opacity:.7;overflow-wrap:anywhere}
+button{font:inherit;color:inherit;background:none;border:1px solid light-dark(#0003,#fff4);border-radius:8px;padding:5px 11px;cursor:pointer}
+</style></head><body><main id="root"><p class="info">Loading image…</p></main>
+<script>
+const root=document.getElementById('root')
+const send=m=>parent.postMessage({jsonrpc:'2.0',...m},'*')
+let nextId=2,shown=''
+const open=url=>window.openai?.openExternal?window.openai.openExternal({href:url}):send({id:nextId++,method:'ui/open-link',params:{url}})
+function size(){send({method:'ui/notifications/size-changed',params:{width:Math.ceil(root.scrollWidth),height:Math.ceil(root.getBoundingClientRect().height)}})}
+function render(result){
+  const images=result?.structuredContent?.images
+  if(!Array.isArray(images)||shown===JSON.stringify(images))return
+  shown=JSON.stringify(images)
+  const previews=(result.content||[]).filter(c=>c.type==='image')
+  root.replaceChildren(...images.map((image,i)=>{
+    const figure=document.createElement('figure'),img=document.createElement('img'),caption=document.createElement('figcaption')
+    const info=document.createElement('span')
+    info.className='info'
+    const mb=image.size>=1048576?(image.size/1048576).toFixed(1)+' MB':Math.ceil(image.size/1024)+' KB'
+    const detail=()=>{info.textContent=[image.name,img.dataset.preview?'preview':img.naturalWidth?img.naturalWidth+' × '+img.naturalHeight:'',mb].filter(Boolean).join(' · ')}
+    img.alt=image.name
+    img.onload=()=>{detail();size()}
+    // The conversation keeps the preview after the original's link expires.
+    img.onerror=()=>{
+      const p=previews[i]
+      if(p&&!img.dataset.preview){img.dataset.preview='1';img.src='data:'+p.mimeType+';base64,'+p.data}
+      else{info.textContent='This image could not be loaded. Use Open original.';size()}
+    }
+    img.onclick=()=>open(image.url)
+    img.src=image.url
+    detail()
+    const button=(label,url)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>open(url);return b}
+    caption.append(button('Open original',image.url),button('Download',image.url+'?download'),info)
+    figure.append(img,caption)
+    return figure
+  }))
+  size()
+}
+addEventListener('message',e=>{
+  if(e.source!==parent||e.data?.jsonrpc!=='2.0')return
+  const m=e.data
+  if(m.id===1&&m.result){send({method:'ui/notifications/initialized',params:{}});size()}
+  else if(m.method==='ui/notifications/tool-result')render(m.params)
+  else if(m.method==='ping'||m.method==='ui/resource-teardown')send({id:m.id,result:{}})
+})
+// Older ChatGPT bridge.
+const legacy=()=>window.openai?.toolOutput&&render({structuredContent:window.openai.toolOutput})
+addEventListener('openai:set_globals',legacy)
+legacy()
+new ResizeObserver(size).observe(root)
+send({id:1,method:'ui/initialize',params:{protocolVersion:'2026-01-26',appInfo:{name:'peer-advisor-images',version:'1.0.0'},appCapabilities:{}}})
+</script></body></html>

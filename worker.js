@@ -22,7 +22,10 @@ const { signal } = controller
 async function call(name,args) {
   const result = await client.callTool({name,arguments:args},undefined,{signal})
   if (result.isError) throw new Error('Relay rejected request.')
-  return JSON.parse(result.content[0].text)
+  const value=JSON.parse(result.content[0].text)
+  if(name==='receive_question' && provider==='codex')
+    value.images=result.content.filter(c=>c.type==='image'&&c.mimeType==='image/jpeg').map(c=>c.data)
+  return value
 }
 
 let pending

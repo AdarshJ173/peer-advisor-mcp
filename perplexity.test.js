@@ -24,4 +24,6 @@ test('perplexity model list parses modes, models and efforts', async () => {
   assert.deepEqual(m.map(x => x.id), ['light', 'standard', 'pplx_asi_gpt_6_3_astra', 'pplx_asi_gemini_neon'])
   assert.equal(m[1].name, 'Standard'); assert.equal(m[0].kind, 'mode'); assert.equal(m[2].name, 'GPT-6.3 Astra')
   assert.deepEqual(m[3].efforts, ['low', 'medium', 'high'])
+  assert.deepEqual(m[2].efforts, m[3].efforts)
+  assert.deepEqual(m[0].efforts, [])
 })

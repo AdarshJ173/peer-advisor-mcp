@@ -1,3 +1,4 @@
+import { oauthStore } from './oauth-store.js'
 import { codexWorkerToken } from './worker-token.js'
 import { approval, message } from './consent/page.js'
 import { fileURLToPath } from 'node:url'
@@ -12,11 +13,12 @@ const nonce = () => randomBytes(32).toString('base64url')
 const hash = s => createHash('sha256').update(s).digest()
 const now = () => Math.floor(Date.now()/1000)
 
-export function auth(app, origin, secret) {
+export function auth(app, origin, secret, directory) {
   if (!secret || secret.length < 32) throw new Error('Set a random PEER_SECRET of 32+ characters.')
   const workerDigest = hash(codexWorkerToken(secret))
   const resource = new URL('/mcp', origin)
-  const records = new Map()
+  const records = oauthStore(directory, secret, origin)
+  app.locals.closeAuth = () => records.close?.()
   function save(key, value, seconds) {
     if (records.size >= 4096) {
       for (const [k, v] of records) if (v.expires <= now()) records.delete(k)
@@ -37,6 +39,8 @@ export function auth(app, origin, secret) {
   }
   const terminalUri = origin + '/terminal'
   function issue(clientId, terminal = false) {
+    const client = get("client:"+clientId)
+    if (client && !terminal) save("client:"+clientId, client, 2592000)
     const grant = { clientId, scopes: ['peer'], resource }
     const token = nonce()
     if (terminal) {

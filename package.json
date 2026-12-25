@@ -7,7 +7,6 @@
     "start": "node host.js",
     "verify:codex": "node verify.js",
     "docs": "node build-docs.js",
-    "relay": "node cloud.js",
     "start:perplexity": "node pplx-host.js"
   },
   "keywords": [],
@@ -21,7 +20,11 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@openai/codex": "0.178.0",
     "express": "^5.3.0",
+    "pdfjs-dist": "^6.5.438",
+    "saxes": "^6.0.0",
+    "sharp": "^0.35.6",
     "undici": "^7.30.5",
+    "yauzl": "^3.4.0",
     "zod": "^4.6.7"
   }
 }
